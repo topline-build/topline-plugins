@@ -82,7 +82,7 @@ Copy this whole block as the `script` of `aws_run_script`, after setting the val
 
 // ---- settings ----
 const SCHEDULE_ID = null;   // the pipeline's schedule id (from get_pipeline); null = list the group's schedules
-const HOURS = 12;           // window; a five-minute schedule fills about 4 CloudTrail pages an hour
+const HOURS = 12;           // window; a five-minute schedule's 12 launches an hour fill a 50-event page in about 4 hours
 const TRAIL_PAGES = 30;     // CloudTrail RunTask pages of 50 events (the API's most); coveredHours says how far back they reached
 
 // ---- helpers: the same block in every script in this folder (aws, page, denied) ----
@@ -154,12 +154,13 @@ async function aws(service, operation, params, expected) {
 // Pages through a list in small pages, following NextToken, nextToken or NextMarker (as Marker).
 // A $truncated page dropped items to fit the per-call cap and lost its cursor: never count from it,
 // retry the same page smaller. Empty pages that still carry a cursor (FilterLogEvents) are followed
-// up to maxPages. `complete` is true only when the last page had no cursor.
+// up to maxPages. `complete` is true only when the last page had no cursor. With `onItem`, each item is
+// handed over as its page arrives and not kept (large CloudTrail events), and `seen` counts them.
 async function page(service, operation, params, opt) {
   const o = Object.assign({ items: "Items", size: 20, sizeKey: "MaxResults", maxPages: 5, maxItems: 200, expected: [] }, opt);
-  const out = { items: [], pages: 0, complete: false, error: null };
+  const out = { items: [], seen: 0, pages: 0, complete: false, error: null };
   let size = o.size, cursorKey = null, cursor = null;
-  while (out.pages < o.maxPages && out.items.length < o.maxItems) {
+  while (out.pages < o.maxPages && out.seen < o.maxItems) {
     if (!budgetLeft()) {
       out.error = "script_budget";
       notChecked.push({ action: service + ":" + operation, errorCode: "script_budget", message: "The script's call or time budget ran out before this read finished; it covers only " + out.pages + " page(s)." });
@@ -181,7 +182,7 @@ async function page(service, operation, params, opt) {
     }
     out.pages += 1;
     const list = r[o.items];
-    if (Array.isArray(list)) for (const item of list) out.items.push(item);
+    if (Array.isArray(list)) for (const item of list) { out.seen += 1; if (o.onItem) o.onItem(item); else out.items.push(item); }
     if (r.NextToken) { cursorKey = "NextToken"; cursor = r.NextToken; }
     else if (r.nextToken) { cursorKey = "nextToken"; cursor = r.nextToken; }
     else if (r.NextMarker) { cursorKey = "Marker"; cursor = r.NextMarker; }
@@ -247,19 +248,19 @@ async function main() {
 
   // CloudTrail RunTask by the scheduler role for this schedule's family, newest first, in pages of 50.
   const start = end - HOURS * 3600 * 1000;
+  // Each event is folded in as its page arrives; the raw events (each holding the launched tasks) are not kept.
+  let launched = 0, launchFailures = 0, lastLaunch = null, oldest = null;
   const trail = await page("cloudtrail", "LookupEvents", {
     LookupAttributes: [{ AttributeKey: "EventName", AttributeValue: "RunTask" }], StartTime: Math.floor(start / 1000), EndTime: Math.floor(end / 1000)
-  }, { items: "Events", size: 50, maxPages: TRAIL_PAGES, maxItems: TRAIL_PAGES * 50 });
-  let launched = 0, launchFailures = 0, lastLaunch = null, oldest = null;
-  for (const item of trail.items) {
+  }, { items: "Events", size: 50, maxPages: TRAIL_PAGES, maxItems: TRAIL_PAGES * 50, onItem: (item) => {
     let e;
-    try { e = JSON.parse(item.CloudTrailEvent || "{}"); } catch (_) { continue; }
+    try { e = JSON.parse(item.CloudTrailEvent || "{}"); } catch (_) { return; }
     if (!oldest || e.eventTime < oldest) oldest = e.eventTime;
-    if ((((e.userIdentity || {}).sessionContext || {}).sessionIssuer || {}).userName !== prefix + "-artifact-pipeline-scheduler") continue;
-    if (!String(((e.requestParameters || {}).taskDefinition) || "").split("/").pop().split(":")[0].endsWith(SCHEDULE_ID)) continue;
+    if ((((e.userIdentity || {}).sessionContext || {}).sessionIssuer || {}).userName !== prefix + "-artifact-pipeline-scheduler") return;
+    if (!String(((e.requestParameters || {}).taskDefinition) || "").split("/").pop().split(":")[0].endsWith(SCHEDULE_ID)) return;
     if (e.errorCode) launchFailures += 1;
     else { launched += 1; if (!lastLaunch || e.eventTime > lastLaunch) lastLaunch = e.eventTime; }
-  }
+  } });
   // Compare like with like: expected fires over the window the CloudTrail pages actually covered.
   const coveredFrom = trail.complete || !oldest ? start : Date.parse(oldest);
   return {
@@ -267,7 +268,7 @@ async function main() {
     windowHours: HOURS, coveredHours: Math.round((end - coveredFrom) / 360000) / 10, searchedToEnd: trail.complete,
     expectedFires: expectedFires(s.ScheduleExpression, s.ScheduleExpressionTimezone, coveredFrom, end),
     launchesSeen: launched, launchFailures, lastLaunch,
-    cloudTrailScanned: trail.items.length, stoppedBecause: trail.error,
+    cloudTrailScanned: trail.seen, stoppedBecause: trail.error,
     notChecked, problems, calls: callsMade,
     note: "Compare lastLaunch with get_pipeline lastRun (and overdue/missedRuns if the pipeline API returns them)."
   };

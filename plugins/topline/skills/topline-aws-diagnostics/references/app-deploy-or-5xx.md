@@ -167,12 +167,13 @@ async function aws(service, operation, params, expected) {
 // Pages through a list in small pages, following NextToken, nextToken or NextMarker (as Marker).
 // A $truncated page dropped items to fit the per-call cap and lost its cursor: never count from it,
 // retry the same page smaller. Empty pages that still carry a cursor (FilterLogEvents) are followed
-// up to maxPages. `complete` is true only when the last page had no cursor.
+// up to maxPages. `complete` is true only when the last page had no cursor. With `onItem`, each item is
+// handed over as its page arrives and not kept (large CloudTrail events), and `seen` counts them.
 async function page(service, operation, params, opt) {
   const o = Object.assign({ items: "Items", size: 20, sizeKey: "MaxResults", maxPages: 5, maxItems: 200, expected: [] }, opt);
-  const out = { items: [], pages: 0, complete: false, error: null };
+  const out = { items: [], seen: 0, pages: 0, complete: false, error: null };
   let size = o.size, cursorKey = null, cursor = null;
-  while (out.pages < o.maxPages && out.items.length < o.maxItems) {
+  while (out.pages < o.maxPages && out.seen < o.maxItems) {
     if (!budgetLeft()) {
       out.error = "script_budget";
       notChecked.push({ action: service + ":" + operation, errorCode: "script_budget", message: "The script's call or time budget ran out before this read finished; it covers only " + out.pages + " page(s)." });
@@ -194,7 +195,7 @@ async function page(service, operation, params, opt) {
     }
     out.pages += 1;
     const list = r[o.items];
-    if (Array.isArray(list)) for (const item of list) out.items.push(item);
+    if (Array.isArray(list)) for (const item of list) { out.seen += 1; if (o.onItem) o.onItem(item); else out.items.push(item); }
     if (r.NextToken) { cursorKey = "NextToken"; cursor = r.NextToken; }
     else if (r.nextToken) { cursorKey = "nextToken"; cursor = r.nextToken; }
     else if (r.NextMarker) { cursorKey = "Marker"; cursor = r.NextMarker; }
