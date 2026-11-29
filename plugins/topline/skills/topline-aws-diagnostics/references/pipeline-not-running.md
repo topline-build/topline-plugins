@@ -43,7 +43,7 @@ group. It finds the group and `<prefix>` with `ListScheduleGroups`, then reads:
 | Step | Call | What it tells you |
 | --- | --- | --- |
 | Schedule | `scheduler GetSchedule` (or `ListSchedules` state counts) | `State` (a `DISABLED` schedule never fires), expression, timezone, network, task definition |
-| Launch errors | `cloudtrail LookupEvents` `RunTask` in pages of 5, kept only for session issuer `<prefix>-artifact-pipeline-scheduler` | The exact refusal (a missing security group, IAM, task definition) grouped with first and last time, the ids it names, and how far back the pages reached |
+| Launch errors | `cloudtrail LookupEvents` `RunTask` in pages of 50, kept only for session issuer `<prefix>-artifact-pipeline-scheduler` | The exact refusal (a missing security group, IAM, task definition) grouped with first and last time, the ids it names, and how far back the pages reached |
 | Scheduler metrics | `cloudwatch GetMetricStatistics` on `AWS/Scheduler` `TargetErrorCount`, `InvocationDroppedCount`, `InvocationAttemptCount` for the group, hourly | Fires that could not start a task, and since when |
 | Network | `cloudtrail LookupEvents` by `ResourceName` for each id named in an error or on the schedule | When a named security group or subnet was deleted (the runner has no ec2) |
 | Stopped tasks | `ecs ListTasks` (STOPPED, family `<prefix>-artifact-pipeline-<id>`) + `DescribeTasks` | Exit codes and stop reasons of tasks that did start (ECS keeps them about an hour) |
@@ -81,7 +81,7 @@ Copy this whole block as the `script` of `aws_run_script`, after setting the val
 // ---- settings ----
 const SCHEDULE_ID = null;   // the pipeline's schedule id (schedule name platform-schedule-<id>); null = whole group
 const HOURS = 72;           // window for metrics and CloudTrail
-const TRAIL_PAGES = 20;     // CloudTrail RunTask pages of 5 events; the summary says how far back they reached
+const TRAIL_PAGES = 20;     // CloudTrail RunTask pages of 50 events (the API's most); the summary says how far back they reached
 
 // ---- helpers: the same block in every script in this folder (aws, page, denied) ----
 const REGION = null;               // null = this company's own region (the runner refuses others)
@@ -212,12 +212,12 @@ async function schedulerMetrics(group, start, end) {
   return out;
 }
 
-// RunTask calls made by the scheduler role. CloudTrail events are large: pages of 5, bounded.
+// RunTask calls made by the scheduler role, in pages of 50 (the API's most), bounded by TRAIL_PAGES.
 async function runTaskByScheduler(schedulerRole, start, end) {
   const trail = await page("cloudtrail", "LookupEvents", {
     LookupAttributes: [{ AttributeKey: "EventName", AttributeValue: "RunTask" }],
     StartTime: Math.floor(start / 1000), EndTime: Math.floor(end / 1000)
-  }, { items: "Events", size: 5, maxPages: TRAIL_PAGES, maxItems: 500 });
+  }, { items: "Events", size: 50, maxPages: TRAIL_PAGES, maxItems: TRAIL_PAGES * 50 });
   const errors = {};
   const missingIds = {};
   let launched = 0, oldest = null;

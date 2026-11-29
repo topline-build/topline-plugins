@@ -34,7 +34,7 @@ Script: the "Runner script" block at the end of this page
 `aws_run_script`, without `appId`. Set `SCHEDULE_ID` and `HOURS`. It reads the
 schedule (`scheduler GetSchedule`), counts `RunTask` launches and launch
 failures by `<prefix>-artifact-pipeline-scheduler` for that schedule's family
-in CloudTrail (pages of 5, bounded), and counts the fires its `rate()` or
+in CloudTrail (pages of 50, bounded), and counts the fires its `rate()` or
 `cron()` expression expects over the hours those pages actually covered
 (`coveredHours`). Day-level cron fields, and hour fields in a non-UTC
 timezone, come back as "count by hand".
@@ -83,7 +83,7 @@ Copy this whole block as the `script` of `aws_run_script`, after setting the val
 // ---- settings ----
 const SCHEDULE_ID = null;   // the pipeline's schedule id (from get_pipeline); null = list the group's schedules
 const HOURS = 12;           // window; a five-minute schedule fills about 4 CloudTrail pages an hour
-const TRAIL_PAGES = 30;     // CloudTrail RunTask pages of 5 events; coveredHours says how far back they reached
+const TRAIL_PAGES = 30;     // CloudTrail RunTask pages of 50 events (the API's most); coveredHours says how far back they reached
 
 // ---- helpers: the same block in every script in this folder (aws, page, denied) ----
 const REGION = null;               // null = this company's own region (the runner refuses others)
@@ -245,11 +245,11 @@ async function main() {
   const s = await aws("scheduler", "GetSchedule", { GroupName: group, Name: "platform-schedule-" + SCHEDULE_ID }, ["ResourceNotFoundException"]);
   if (failed(s)) return { schedule: "platform-schedule-" + SCHEDULE_ID, error: s.errorCode === "ResourceNotFoundException" ? "no such schedule in " + group : s.errorCode, notChecked, problems };
 
-  // CloudTrail RunTask by the scheduler role for this schedule's family, newest first, in pages of 5.
+  // CloudTrail RunTask by the scheduler role for this schedule's family, newest first, in pages of 50.
   const start = end - HOURS * 3600 * 1000;
   const trail = await page("cloudtrail", "LookupEvents", {
     LookupAttributes: [{ AttributeKey: "EventName", AttributeValue: "RunTask" }], StartTime: Math.floor(start / 1000), EndTime: Math.floor(end / 1000)
-  }, { items: "Events", size: 5, maxPages: TRAIL_PAGES, maxItems: 1000 });
+  }, { items: "Events", size: 50, maxPages: TRAIL_PAGES, maxItems: TRAIL_PAGES * 50 });
   let launched = 0, launchFailures = 0, lastLaunch = null, oldest = null;
   for (const item of trail.items) {
     let e;

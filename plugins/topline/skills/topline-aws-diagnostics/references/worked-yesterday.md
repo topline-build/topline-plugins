@@ -265,7 +265,7 @@ async function describeServices(clusterName, names) {
   return out;
 }
 
-// What changed in the window, from CloudTrail (small events only; never task-definition bodies).
+// What changed in the window, from CloudTrail, and who changed it (never task-definition bodies).
 async function changes(start, end) {
   const out = {};
   for (const name of CHANGE_EVENTS) {
@@ -277,7 +277,9 @@ async function changes(start, end) {
       let e;
       try { e = JSON.parse(item.CloudTrailEvent || "{}"); } catch (_) { continue; }
       const p = e.requestParameters || {};
-      rows.push({ at: e.eventTime, target: p.groupId || p.subnetId || p.name || p.service || null, taskDefinition: p.taskDefinition ? String(p.taskDefinition).split("/").pop() : undefined, error: e.errorCode || undefined });
+      const who = e.userIdentity || {};
+      const by = (who.sessionContext || {}).sourceIdentity || String(who.arn || "").split("/").slice(1).join("/") || who.type || null;
+      rows.push({ at: e.eventTime, by, target: p.groupId || p.subnetId || p.name || p.service || null, taskDefinition: p.taskDefinition ? String(p.taskDefinition).split("/").pop() : undefined, error: e.errorCode || undefined });
     }
     out[name] = { count: rows.length, searchedToEnd: trail.complete, rows: rows.slice(0, 8), stoppedBecause: trail.error };
   }
