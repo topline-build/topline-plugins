@@ -43,7 +43,7 @@ group. It finds the group and `<prefix>` with `ListScheduleGroups`, then reads:
 | Step | Call | What it tells you |
 | --- | --- | --- |
 | Schedule | `scheduler GetSchedule` (or `ListSchedules` state counts) | `State` (a `DISABLED` schedule never fires), expression, timezone, network, task definition |
-| Launch errors | `cloudtrail LookupEvents` `RunTask` in pages of 5, kept only for session issuer `<prefix>-artifact-pipeline-scheduler` | The exact refusal (a missing security group, IAM, task definition) grouped with first and last time, the ids it names, and how far back the pages reached |
+| Launch errors | `cloudtrail LookupEvents` `RunTask` in pages of 50, kept only for session issuer `<prefix>-artifact-pipeline-scheduler` | The exact refusal (a missing security group, IAM, task definition) grouped with first and last time, the ids it names, and how far back the pages reached |
 | Scheduler metrics | `cloudwatch GetMetricStatistics` on `AWS/Scheduler` `TargetErrorCount`, `InvocationDroppedCount`, `InvocationAttemptCount` for the group, hourly | Fires that could not start a task, and since when |
 | Network | `cloudtrail LookupEvents` by `ResourceName` for each id named in an error or on the schedule | When a named security group or subnet was deleted (the runner has no ec2) |
 | Stopped tasks | `ecs ListTasks` (STOPPED, family `<prefix>-artifact-pipeline-<id>`) + `DescribeTasks` | Exit codes and stop reasons of tasks that did start (ECS keeps them about an hour) |
@@ -81,7 +81,7 @@ Copy this whole block as the `script` of `aws_run_script`, after setting the val
 // ---- settings ----
 const SCHEDULE_ID = null;   // the pipeline's schedule id (schedule name platform-schedule-<id>); null = whole group
 const HOURS = 72;           // window for metrics and CloudTrail
-const TRAIL_PAGES = 20;     // CloudTrail RunTask pages of 5 events; the summary says how far back they reached
+const TRAIL_PAGES = 20;     // CloudTrail RunTask pages of 50 events (the API's most); the summary says how far back they reached
 
 // ---- helpers: the same block in every script in this folder (aws, page, denied) ----
 const REGION = null;               // null = this company's own region (the runner refuses others)
@@ -152,12 +152,13 @@ async function aws(service, operation, params, expected) {
 // Pages through a list in small pages, following NextToken, nextToken or NextMarker (as Marker).
 // A $truncated page dropped items to fit the per-call cap and lost its cursor: never count from it,
 // retry the same page smaller. Empty pages that still carry a cursor (FilterLogEvents) are followed
-// up to maxPages. `complete` is true only when the last page had no cursor.
+// up to maxPages. `complete` is true only when the last page had no cursor. With `onItem`, each item is
+// handed over as its page arrives and not kept (large CloudTrail events), and `seen` counts them.
 async function page(service, operation, params, opt) {
   const o = Object.assign({ items: "Items", size: 20, sizeKey: "MaxResults", maxPages: 5, maxItems: 200, expected: [] }, opt);
-  const out = { items: [], pages: 0, complete: false, error: null };
+  const out = { items: [], seen: 0, pages: 0, complete: false, error: null };
   let size = o.size, cursorKey = null, cursor = null;
-  while (out.pages < o.maxPages && out.items.length < o.maxItems) {
+  while (out.pages < o.maxPages && out.seen < o.maxItems) {
     if (!budgetLeft()) {
       out.error = "script_budget";
       notChecked.push({ action: service + ":" + operation, errorCode: "script_budget", message: "The script's call or time budget ran out before this read finished; it covers only " + out.pages + " page(s)." });
@@ -179,7 +180,7 @@ async function page(service, operation, params, opt) {
     }
     out.pages += 1;
     const list = r[o.items];
-    if (Array.isArray(list)) for (const item of list) out.items.push(item);
+    if (Array.isArray(list)) for (const item of list) { out.seen += 1; if (o.onItem) o.onItem(item); else out.items.push(item); }
     if (r.NextToken) { cursorKey = "NextToken"; cursor = r.NextToken; }
     else if (r.nextToken) { cursorKey = "nextToken"; cursor = r.nextToken; }
     else if (r.NextMarker) { cursorKey = "Marker"; cursor = r.NextMarker; }
@@ -212,32 +213,32 @@ async function schedulerMetrics(group, start, end) {
   return out;
 }
 
-// RunTask calls made by the scheduler role. CloudTrail events are large: pages of 5, bounded.
+// RunTask calls made by the scheduler role, in pages of 50 (the API's most), bounded by TRAIL_PAGES.
 async function runTaskByScheduler(schedulerRole, start, end) {
-  const trail = await page("cloudtrail", "LookupEvents", {
-    LookupAttributes: [{ AttributeKey: "EventName", AttributeValue: "RunTask" }],
-    StartTime: Math.floor(start / 1000), EndTime: Math.floor(end / 1000)
-  }, { items: "Events", size: 5, maxPages: TRAIL_PAGES, maxItems: 500 });
+  // Each event is folded in as its page arrives; the raw events (each holding the launched tasks) are not kept.
   const errors = {};
   const missingIds = {};
   let launched = 0, oldest = null;
-  for (const item of trail.items) {
+  const trail = await page("cloudtrail", "LookupEvents", {
+    LookupAttributes: [{ AttributeKey: "EventName", AttributeValue: "RunTask" }],
+    StartTime: Math.floor(start / 1000), EndTime: Math.floor(end / 1000)
+  }, { items: "Events", size: 50, maxPages: TRAIL_PAGES, maxItems: TRAIL_PAGES * 50, onItem: (item) => {
     let e;
-    try { e = JSON.parse(item.CloudTrailEvent || "{}"); } catch (_) { continue; }
+    try { e = JSON.parse(item.CloudTrailEvent || "{}"); } catch (_) { return; }
     oldest = !oldest || e.eventTime < oldest ? e.eventTime : oldest;
     const issuer = (((e.userIdentity || {}).sessionContext || {}).sessionIssuer || {}).userName;
-    if (issuer !== schedulerRole) continue;
+    if (issuer !== schedulerRole) return;
     const family = String(((e.requestParameters || {}).taskDefinition) || "").split("/").pop().split(":")[0];
-    if (SCHEDULE_ID && !family.endsWith(SCHEDULE_ID)) continue;
-    if (!e.errorCode) { launched += 1; continue; }
+    if (SCHEDULE_ID && !family.endsWith(SCHEDULE_ID)) return;
+    if (!e.errorCode) { launched += 1; return; }
     const label = e.errorCode + ": " + short(e.errorMessage, 200);
     const g = errors[label] || (errors[label] = { count: 0, first: e.eventTime, last: e.eventTime });
     g.count += 1;
     if (e.eventTime < g.first) g.first = e.eventTime;
     if (e.eventTime > g.last) g.last = e.eventTime;
     for (const id of String(e.errorMessage || "").match(/\b(?:sg|subnet)-[0-9a-f]{8,17}\b/g) || []) missingIds[id] = true;
-  }
-  return { scanned: trail.items.length, complete: trail.complete, coveredFrom: trail.complete ? new Date(start).toISOString() : oldest,
+  } });
+  return { scanned: trail.seen, complete: trail.complete, coveredFrom: trail.complete ? new Date(start).toISOString() : oldest,
     launched, errors, idsNamedInErrors: Object.keys(missingIds), stoppedBecause: trail.error };
 }
 

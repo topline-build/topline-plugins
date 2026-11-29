@@ -65,9 +65,10 @@ account's own region, and the script `return`s its answer.
 - **Results:** a failed call resolves to `{ ok: false, errorCode, message,
   requestId }`, never throws. `credentials_unavailable` means the account
   link cannot be assumed: stop and say so.
-- **Limits:** 25 s, 50 calls, 20,000 characters per call result, 50,000 for the
-  whole output. A list page over the per-call cap comes back with `$truncated`,
-  `$itemsReturned`, `$itemsOnPage` and `$hint`, and its page token removed.
+- **Limits:** 25 s, 50 calls, about 1,000,000 characters per call result,
+  50,000 for the whole output (summarize in the script). A list page over the
+  per-call cap comes back with `$truncated`, `$itemsReturned`, `$itemsOnPage`
+  and `$hint`, and its page token removed.
 
 Every script in `scripts/` runs as-is. Copy the "Runner script" block from
 the playbook (`read_docs` with docId `aws-playbook-pipeline-not-running`,
@@ -75,7 +76,7 @@ the playbook (`read_docs` with docId `aws-playbook-pipeline-not-running`,
 `aws-playbook-worked-yesterday`; it is the `.js` file, copied by
 `npm run docs:generate`) as `script`, after setting the values under
 `settings` at the top. Each carries the same helpers:
-`aws()` (one call; records denials and failures), `page()` (pages of 5 to 20,
+`aws()` (one call; records denials and failures), `page()` (pages of 5 to 50,
 follows `NextToken`/`nextToken`/`NextMarker`, retries smaller on `$truncated`,
 keeps following empty pages that still carry a token) and `denied()` (records
 `AccessDenied` as a permission not checked and keeps going). Each returns one
