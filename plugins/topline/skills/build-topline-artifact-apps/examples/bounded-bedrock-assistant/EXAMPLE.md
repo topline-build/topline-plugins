@@ -80,7 +80,7 @@ const response = await (await bedrock()).send(new ConverseCommand({
 
 Catch every error and return the safe unavailable response; log only the error name.
 
-The helper assumes the model-scoped Topline production role and refreshes its in-memory credentials five minutes before expiry. It leaves customer data/secret clients on their existing workload identity. Missing or denied inference configuration fails closed; there is no customer-account Bedrock fallback. Include STS and Bedrock time in the request deadline and return the safe unavailable response on provider failures. Do not copy credentials into environment variables, source, logs, or chat.
+The helper refreshes its in-memory credentials five minutes before expiry and leaves customer data/secret clients on workload identity. Missing or denied inference configuration fails closed (no customer-account fallback). Count STS and Bedrock time in the request deadline. Never copy credentials into env, source, logs, or chat.
 
 ## Validation and controls
 
@@ -91,4 +91,4 @@ The helper assumes the model-scoped Topline production role and refreshes its in
 
 ## Limitations and graduation boundary
 
-This is one bounded completion. Multi-turn memory, retrieval, tools, streaming, model selection, cross-user history, or autonomous execution requires explicit privacy, cost, and platform-service review. The one reviewed exception is answers drawn as chart and table cards: see [Chatbot that answers with charts](../chat-result-cards/EXAMPLE.md).
+This is one bounded completion. Multi-turn memory, retrieval, tools, streaming, cross-user history, or autonomous execution requires explicit privacy, cost, and platform-service review. The one reviewed exception is answers drawn as chart and table cards: see [Chatbot that answers with charts](../chat-result-cards/EXAMPLE.md). For a stronger model, see [Stronger model](../../references/security-and-runtime-boundaries.md#stronger-model).

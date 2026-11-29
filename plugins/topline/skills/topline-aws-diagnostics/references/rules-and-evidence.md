@@ -9,11 +9,12 @@ revision.
 
 - **Read-only first.** Describe, list, get and filter before anything that
   changes state. A diagnosis needs no writes.
-- **Cap output and summarize.** Ask for small pages (`MaxItems`, `MaxResults`
-  or `limit` of 10 to 20; 5 for CloudTrail events) and report counts plus the
-  few rows that matter. Never paste a raw response. A response with
-  `$truncated` dropped items to fit the 20,000-character per-call cap and lost
-  its page token: never count from it; retry that page smaller.
+- **Summarize in the script.** A call result can be large (about 1,000,000
+  characters); what the script returns and logs is held to 50,000. Read the
+  pages you need, then return counts plus the few rows that matter. Never
+  return a raw response. A response with `$truncated` dropped items to fit the
+  per-call cap and lost its page token: never count from it; retry that page
+  smaller.
 - **Zero needs a finished search.** `FilterLogEvents` can return empty pages
   that still carry a `nextToken`; keep paging (bounded) before reporting no
   matches, and say whether the search reached the end.
@@ -84,10 +85,12 @@ async function and `return`s its answer; `console.log` is captured.
 - **Results:** a failed call resolves to `{ ok: false, errorCode, message,
   requestId }`; it never throws. `credentials_unavailable` means the role could
   not be assumed: say so and use the Topline read tools.
-- **Limits:** 25 s, 50 calls (4 at a time), 10 s per call, 20,000 characters
-  per call result (an over-cap list keeps its shape with `$truncated`,
-  `$itemsReturned`, `$itemsOnPage`, `$hint` and no page token), 50,000 for the
-  whole output. Secret values, Lambda and task environment values and signed
+- **Limits:** 25 s, 50 calls (4 at a time), 10 s per call, about 1,000,000
+  characters per call result (an over-cap list keeps its shape with
+  `$truncated`, `$itemsReturned`, `$itemsOnPage`, `$hint` and no page token),
+  50,000 for the whole output. A result too large for the script's memory
+  alongside what it already holds comes back as `{ ok: false, errorCode:
+  "call_result_over_sandbox_memory" }`. Secret values, Lambda and task environment values and signed
   URLs come back redacted. Every call is audited.
 
 Each playbook ends with a "Runner script" block that runs as-is: copy it from
