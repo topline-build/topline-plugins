@@ -230,15 +230,24 @@ live artifact in Developer Access, reviews every tool, and explicitly enables
 chat and/or coding agents before use.
 
 For simple chat, use one bounded server-side Bedrock `Converse` call per turn on
-a private `/_artifact/api/*` route. Use the platform-injected
-`platform_artifact_inference.BedrockInference` helper and
-`PLATFORM_ARTIFACT_BEDROCK_MODEL_ID`. The helper assumes the model-scoped Topline
-production inference role with in-memory temporary credentials; customer data
-and secret clients retain workload IAM. Customers never enable models in their
-own AWS accounts. Validate/bound messages, mock the call in
-local tests, and return a clear `503` if the model setting is absent. Do not
-hardcode a model ID, request a Bedrock API key, put Bedrock in browser code, or
-silently add tools, memory, streaming, history, or an agent loop.
+a private `/_artifact/api/*` route with the injected
+`platform_artifact_inference` helper, as in
+[Bounded Bedrock assistant](../examples/bounded-bedrock-assistant/EXAMPLE.md).
+Do not hardcode a model ID, request a Bedrock API key, put a model call in
+browser code, or silently add tools, memory, streaming, history, or an agent loop.
+
+### Stronger model
+
+A chat app can set `"model": "strong"` in `artifact-app.json` (billed like
+chat). Where it's on, each forwarded request carries a short-lived model token.
+Call `globalThis.toplineModel(req, { deadlineAt: Date.now() + 110_000 })` (Node)
+or `platform_artifact_model.topline_model(request.headers, deadline_at=time.time() + 110)`
+(Python) with Converse shapes. Never log the token or send it to the browser.
+Use the Bedrock helper when `available` is false, or when a call fails `unbilled`
+before any strong answer, except `app_model_budget_exhausted` (stop) and
+`topline_model_unsupported_field:*` (fix the call). Never retry a billed failure.
+`toolChoice`, `temperature`, `topP` and `cachePoint` are dropped; `maxTokens`
+tops out at 4,096. The `chat-assistant` starter does all of this.
 
 ## Operator boundary
 
