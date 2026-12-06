@@ -22,8 +22,10 @@ published; a draft gets none. After a new or changed precomputed or cached
 dataset, queue a refresh so the first private object exists before smoke:
 `refresh_artifact_data` in a Topline coding task (call it again with the
 returned `refreshTaskName` to read the result), or
-`platform_refresh_artifact_data` with the Build MCP. Every deploy starts with
-empty precomputed datasets, so smoke after the refresh finishes.
+`platform_refresh_artifact_data` with the Build MCP. Each call waits up to 20
+seconds for the warm, so it usually answers with each dataset's result; if it
+is still running, call again after `retryAfterSeconds`. Every deploy starts
+with empty precomputed datasets, so smoke after the refresh has succeeded.
 
 `precompute_static` is for rebuilding precomputed HTML/assets; its schedule is
 part of the manifest-owned app contract. `maintenance` is available for

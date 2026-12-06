@@ -25,6 +25,41 @@ write and nothing to invent. What you change:
    manifest `id` and `title`.
 4. `src/check.mjs`: keep every check; add one for your data shape.
 
+### Declaring a live dataset
+
+A live dataset (`datasets[]`) also needs its route in `routes[]`, on the same
+path, or the deploy fails with `artifact_app_manifest_invalid:
+datasets[N].route must also be declared in routes`:
+
+```json
+{
+  "routes": [
+    { "path": "/", "kind": "page", "handler": "artifactApp" },
+    { "path": "/_artifact/api/chat", "kind": "api", "handler": "artifactApp" },
+    { "path": "/_artifact/data/jobs-by-branch", "kind": "api", "handler": "artifactApp" }
+  ],
+  "datasets": [
+    {
+      "name": "jobs-by-branch",
+      "route": "/_artifact/data/jobs-by-branch",
+      "mode": "live",
+      "sql": "select b.branch_name as \"branchName\", count(*) as jobs, min(w.completed_at) as \"firstAt\", max(w.completed_at) as \"lastAt\" from source_operations.work_orders w join source_operations.branches b on b.branch_id = w.branch_id where w.completed_at >= date_trunc('month', now()) group by b.branch_name order by b.branch_name limit 200",
+      "maxRows": 200,
+      "timeoutMs": 5000,
+      "cacheTtlSeconds": 60
+    }
+  ]
+}
+```
+
+See [Live operations dashboard](../live-operations-dashboard/EXAMPLE.md) for the
+full dataset fields.
+Whatever the rows are, say in `description` which dates they cover, so the
+assistant can tell a partial month from a whole one. The route tells the model
+today's date (`TIME_ZONE` in `src/chat-route.js`; set it to the business's
+zone) and asks it to name the dates it used and call a period that isn't over
+yet partial.
+
 Never edit `src/vendor/a2ui-results/`, and never hand-write chart or card
 components for chat answers. Cards: `BarChart` (compare amounts), `ShareBar`
 (parts of a whole), `Trend` (change over time), `Stats` (up to 6 key numbers),

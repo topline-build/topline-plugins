@@ -440,7 +440,7 @@ write it to a log.
 ### Calling `/api/v1/pestroutes/connections` from the app (no key)
 
 Declare `"platformApis": ["pestroutes:connect"]` in the manifest (needs a
-server part). Server code then gets `x-platform-api-token` (a 10-minute token
+server part). Server code then gets `x-platform-api-token` (a token that lasts as long as the longest route can run
 for this deployment) and `x-platform-api-origin` on every request it serves.
 There is no key to request, bind, store or rotate: don't call
 `platform_request_build_secret` for it. An account admin grants the scope the
