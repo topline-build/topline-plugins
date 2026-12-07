@@ -14,7 +14,10 @@ app; the app decides what each person may do once inside. Each app keeps its
 own roles in its own company table, keyed on the signed-in email the platform
 proxy sets, and gives the people who run it a screen to manage them.
 
-Use this pattern whenever an app has more than one kind of user. Build it into
+When different people should see different pages or rows, start from
+[Per-person views](../per-person-views/EXAMPLE.md) instead: it adds role
+permissions and row scopes to this pattern and ships as a starter. Use this
+example for action checks such as "only approvers decide". Build it into
 whatever the app starts from (usually the `table-approvals-app` starter, see
 [Table approvals app](../table-approvals-app/EXAMPLE.md)), with
 `serverTables: true`. Read [Viewer identity](../../references/viewer-identity.md#roles-inside-your-app)

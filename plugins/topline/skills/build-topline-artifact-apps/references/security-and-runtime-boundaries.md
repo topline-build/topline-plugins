@@ -20,7 +20,9 @@ to the matching viewer. It is not a replacement for arbitrary source ACLs.
 Topline does not provide roles inside an app; sharing only decides who can
 open it. When an app has approvers, reps, agents or other kinds of user, it
 keeps them in its own company table (`<app_slug>_roles`: `email`, `role`,
-`granted_by`, `granted_at`) and enforces them in server code:
+`granted_by`, `granted_at`, plus `person_id` from `x-platform-viewer-id`
+once the person has signed in) and enforces them in server code. Who owns
+what between Topline and the app is in [Auth and access](auth-and-access.md):
 
 - Authorize only from the proxy-set `x-platform-viewer-email` header, looked
   up on each request (or cached for at most 60 seconds), and answer `403`

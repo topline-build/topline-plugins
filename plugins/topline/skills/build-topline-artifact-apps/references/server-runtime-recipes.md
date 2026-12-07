@@ -104,7 +104,10 @@ the app, list tables instead:
 `name:read` reads `company_data.<name>` (or `source_<group>.<table>`);
 `:write` also changes rows, columns and indexes (company tables only). A
 statement touching anything else gets `403 server_table_not_declared`, whose
-`reason` names the entry to add. `platform_artifact_status` lists the tables
+`reason` names the entry to add. The account's people views take
+`topline.people:read` and `topline.app_access:read`, and only a list grants
+them: `serverTables: true` alone never does (see
+[Viewer identity](viewer-identity.md#people-in-this-account)). `platform_artifact_status` lists the tables
 the app's server code changed lately (`serverTableWrites`).
 
 ### Server-only apps do not declare `tables[]`
