@@ -15,6 +15,7 @@ Every request the proxy forwards to app server code carries these headers:
 | `x-platform-tenant-id` | The tenant (company) that owns the app. |
 | `x-platform-artifact-access` | How the viewer reached the app: `owned`, `shared`, `tenant`, `public`, or `internal`. |
 | `x-platform-artifact-id`, `x-platform-artifact-version-id` | The artifact and the exact version serving this request. |
+| `x-platform-viewer-id` | The signed-in viewer's stable person id in this company: the same in every app, never reused. Absent when anonymous. Key your own people and roles rows on it. |
 
 The proxy forwards only `accept`, `accept-language`, and `content-type` from
 the browser and sets every `x-platform-*` header itself, so a viewer cannot
@@ -147,7 +148,10 @@ Every app with roles follows the same pattern; the full code is in
 
 - **One roles table per app**, a company table such as `<app_slug>_roles`
   with `email` (lowercase), `role`, `granted_by` and `granted_at`, unique on
-  email plus role. Read and write it only from server code
+  email plus role. Add a `person_id` column (the `x-platform-viewer-id`
+  value), fill it when the person first arrives, and match on it once set:
+  it is the key other tables and apps share (see
+  [Auth and access](auth-and-access.md)). Read and write it only from server code
   (`serverTables: true`); declare no `tables[]` binding for it.
 - **Check on the server, every request.** Read the viewer from
   `x-platform-viewer-email`, look up their roles with server table SQL (or a
@@ -175,3 +179,49 @@ all of it, so one app could change another's permissions).
 Local runs have no proxy, so send the headers yourself, for example
 `curl -H "x-platform-viewer-email: viewer@example.com" -H "x-platform-artifact-access: owned" ...`.
 Cover both the signed-in case and the missing-email case in the app's tests.
+
+## People in this account
+
+Two read-only views list the account's people, so app code can show "who has
+access" or join people to its own tables without keeping a copy:
+
+- `topline.people`: one row per person who has opened, or been added to, one
+  of the account's apps. Columns: `person_id` (the stable
+  `x-platform-viewer-id`), `email`, `display_name` (null when unknown),
+  `is_member` (an active member of this Topline account; false for an outside
+  app user or an archived member), `member_role` (`admin`, `member`, or null
+  when not a member), `first_seen_at`. Topline staff are never listed. A
+  member who has never opened an app has no row yet.
+- `topline.app_access`: one row per person on an app's **Only people added**
+  list, for apps that are not archived. Columns: `person_id` (uuid), `email`,
+  `app_id` (uuid), `app_title`, `added_by` (`user:<email>`, `app:<id>`,
+  `api_key:<id>`, or `topline_staff` for Topline support), `added_at`,
+  `last_signed_in_at`, `last_sign_in_method`, `status` (`active` or
+  `suspended`).
+
+Each view shows only this account's rows. They are listed under **topline**
+in the Data explorer, chat SQL can read them, and server table SQL can read
+them when the manifest lists them. Like any table, an admin can limit them
+with Data access rules, and with **New tables start: admins only** they start
+admins-only until an admin shares them:
+
+```json
+{ "serverTables": ["partner_vendors:write", "topline.people:read", "topline.app_access:read"] }
+```
+
+```sql
+select p.person_id, p.email, p.display_name, v.vendor
+from topline.people p
+join company_data.partner_vendors v on v.person_id = p.person_id::text
+where p.is_member = false
+```
+
+Browser `tables[]` bindings can't name them: read them in server code and
+send the browser only what the viewer may see.
+
+Never write to them. Any statement that would change them (or a company view
+over them) is refused with `topline_view_read_only`. Change who can open an
+app in its Sharing settings (Live app access > **Only people added**);
+`GET /api/artifacts/<app id>/app-users` lists an app's people. Keep your app's
+own permissions (which vendor a partner sees, what a manager approves) in its
+own company tables keyed on `person_id`, and decide access in server code.
