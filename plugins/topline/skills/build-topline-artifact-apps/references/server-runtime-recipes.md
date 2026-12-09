@@ -407,8 +407,9 @@ const { url } = await globalThis.platformStorage.shareLink(req, "receipts", {
 The link opens that file only, only for the named viewer when `viewerEmail` is
 set, and still requires the viewer to be able to open the app. The platform
 token behind it lives only in the function's environment. Only the app's current
-deployment can ask for links: the live app, or the latest draft. A version
-preview pinned to an older draft (`/versions/<id>/`) gets 401
+deployment can ask for links: the live app, the latest draft, or a coding
+task's current branch preview while the task is running. A version preview
+pinned to an older draft (`/versions/<id>/`) gets 401
 `platform_token_invalid`; open the latest draft to test links.
 
 Drafts: a draft's **server code still uses live storage** (its

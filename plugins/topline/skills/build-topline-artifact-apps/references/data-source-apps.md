@@ -68,15 +68,56 @@ or touch it; anything else is 404.
 
 | Call | What it does |
 | --- | --- |
-| `POST /api/v1/sources` `{instanceKey, name, tableGroup?}` | Creates this instance's source, or returns the existing one (`created: false`). `tableGroup` defaults to a name made from `name`; a taken one is 409 `group_name_taken`. |
+| `POST /api/v1/sources` `{instanceKey, name, tableGroup?}` | Creates this instance's source, or returns the existing one (`created: false`). `tableGroup` defaults to a name made from `name`; a taken one is 409 `group_name_taken`. A source someone deleted answers 409 `app_source_deleted` to any deployment made before the delete (see Deleting a data source). |
 | `GET /api/v1/sources` | This app's sources, with their tables, row counts and freshness. |
 | `GET` / `DELETE /api/v1/sources/{sourceId}` | Read one; archive one (its tables stay). Creating the same instanceKey again restores it with its table group and rows, but not its saved state, so the next run starts from the beginning (safe: upserts repeat cleanly). The draft and the published app share the same sources (a draft's writes are real), and only the published app can archive (409 `draft_cannot_archive`). |
-| `PUT /api/v1/sources/{sourceId}/tables/{table}` `{columns, primaryKey, label?, description?}` | Creates the table, or adds new columns. Types: `text`, `integer`, `number`, `boolean`, `date`, `timestamp`, `json`. Mark PII with `"sensitivity": "pii"`. Columns are never dropped or retyped and the key never changes (409 says what differs): add a new column instead. Call it at the start of every run; it is cheap when nothing changed. |
+| `PUT /api/v1/sources/{sourceId}/tables/{table}` `{columns, primaryKey, label?, description?}` | Creates the table, or adds new columns. Types: `text`, `integer`, `number`, `boolean`, `date`, `timestamp`, `json`. Mark PII with `"sensitivity": "pii"`. Columns are never dropped or retyped and the key never changes (409 says what differs): add a new column instead. Call it at the start of every run; it is cheap when nothing changed. A table someone dropped answers 409 `app_table_retired` to any deployment made before the drop: stop declaring it (see Dropping a table). |
 | `POST .../tables/{table}/rows` `{mode, rows, state?}` | One batch in one transaction. `upsert` (default) inserts new rows and, on existing rows, replaces only the columns the batch names (other columns keep their values); `insert_only` never changes an existing row's values, only marks it as seen for snapshots (as-sold or first-seen capture); `delete` removes rows by key (rows carry only key columns). `state` is saved in the same transaction, so a checkpoint never runs ahead of its rows. Every value must match its column type (400 `value_invalid` names the column): integers as numbers or digit strings, dates as `YYYY-MM-DD`, timestamps as ISO 8601 with `Z` or an offset (convert the API's local times first). |
 | `POST .../tables/{table}/snapshot` `{action: "begin" \| "finish" \| "cancel"}` | Full reconcile for APIs that can't report deletes: `begin`, upsert every row the API still has (across as many runs as needed), then `finish` deletes rows no write touched since `begin` and returns `deleted` and `rowCount`. |
 | `GET` / `PUT /api/v1/sources/{sourceId}/state` `{state: {key: value}}` | The app's saved checkpoints; a `null` value deletes a key. |
 
 Each row also gets `_synced_at`, the time a write last touched it.
+
+## Dropping a table
+
+A table the app no longer needs is dropped from a Topline build thread, never by the app:
+the coding agent runs `DROP TABLE source_<group>.<table>` with its workspace SQL tool, and
+the person confirms on a card that names the table, its estimated rows and the apps, saved
+queries and schedules that still mention it. Nothing is dropped until they choose Drop table.
+It needs a Builder seat and edit access to the app that owns the source.
+
+- First remove the table from the app's code (no more `PUT .../tables/{table}`) and deploy.
+  The drop is refused while the published app, or the current draft, still declares it
+  (`source_table_declared_by_live`), and while a database view reads it
+  (`source_table_has_readers`, which names the views).
+- After the drop, every deployment made before it gets 409 `app_table_retired` if it declares
+  the table again, so an older version, a rollback or a same-version redeploy can't bring it
+  back. A deployment made later may create it again; it starts empty, and the app's own
+  saved checkpoints may only fill it from then on.
+- The external Build MCP and chat SQL refuse the drop (`synced_table_drop_not_allowed`): ask
+  in a Topline build thread instead. A connector's synced tables can't be dropped.
+
+## Deleting a data source
+
+Deleting the app (App settings, or Projects) deletes the data sources it made too. The
+delete dialog lists them with their tables and what reads those tables, and asks whether to
+keep the tables (the default: they stay in Data, read-only, and stop updating) or delete
+them too. A database view that reads one of the tables blocks "Delete its tables too" and is
+named. Deleting the app through the external Build MCP always keeps the tables.
+
+A data source whose app is already gone, or has no live or draft version left, is deleted
+from a Topline build thread: the coding agent calls `delete_pipeline_source` with its
+`sourceId`, and the person confirms on a card that names its tables, their estimated rows
+and what still mentions them. Nothing is deleted until they choose Delete data source; then
+every table it owns is dropped. It needs a Builder seat and edit access to its app (once the
+app is gone: an account admin or someone with Data Sources access). It is refused while the
+app is still deployed (`source_owner_app_live`, `source_owner_app_deployed`): delete the app
+instead.
+
+A deleted data source stays deleted. Every deployment made before the delete gets 409
+`app_source_deleted` when it asks for that instanceKey again, so an older version, a
+rollback or a same-version redeploy can't bring it back. A version deployed later starts a
+new, empty data source.
 
 ## Python helper
 

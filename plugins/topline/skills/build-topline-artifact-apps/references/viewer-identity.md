@@ -185,13 +185,16 @@ Cover both the signed-in case and the missing-email case in the app's tests.
 Two read-only views list the account's people, so app code can show "who has
 access" or join people to its own tables without keeping a copy:
 
-- `topline.people`: one row per person who has opened, or been added to, one
-  of the account's apps. Columns: `person_id` (the stable
+- `topline.people`: one row per account member and per person who has
+  opened, or been added to, one of the account's apps. Columns: `person_id` (the stable
   `x-platform-viewer-id`), `email`, `display_name` (null when unknown),
   `is_member` (an active member of this Topline account; false for an outside
   app user or an archived member), `member_role` (`admin`, `member`, or null
-  when not a member), `first_seen_at`. Topline staff are never listed. A
-  member who has never opened an app has no row yet.
+  when not a member), `first_seen_at`. Topline staff are never listed. Every
+  member has a row from the moment they join, so a member can be granted
+  access before they first open an app. Preview test identities are not
+  people: they never appear here, so join `topline.app_access` to it with a
+  left join if such a row could matter.
 - `topline.app_access`: one row per person on an app's **Only people added**
   list, for apps that are not archived. Columns: `person_id` (uuid), `email`,
   `app_id` (uuid), `app_title`, `added_by` (`user:<email>`, `app:<id>`,
