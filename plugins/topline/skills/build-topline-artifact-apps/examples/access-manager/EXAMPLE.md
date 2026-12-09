@@ -1,220 +1,162 @@
-# Access manager
+# Access manager (the "Admin" app)
 
 ## Example user request
 
-"Give our admins one place to manage permissions: a list of everyone, click a
-person to see which apps they have and what they can do in each, and add or
-remove access there."
+"Give our admins one place to manage access: every app and who's on it,
+everyone in the company with their apps, a switch to make someone an admin,
+and each person's role family and locations that our other apps read."
 
 ## Fit and starting point
 
-Read [Auth and access](../../references/auth-and-access.md) first.
+Read [Auth and access](../../references/auth-and-access.md) and
+[Acting for people](../../references/acting-for-people.md) first.
 
 | What | Who keeps it |
 | --- | --- |
-| Signing people in | Topline |
-| Who can open each app (its Sharing settings) | Topline |
-| A stable person id per person | Topline |
-| What each person may do inside the company's apps | This app |
-
-This app keeps those permissions in three **shared** company tables. It is
-meant to be the only app that writes them. Every other app reads them and
-checks them in its own server code. Topline doesn't enforce that on its own:
-see "Who else can write the tables" below.
+| Signing people in, a stable person id | Topline |
+| Who can open each app, who is an account admin | Topline, changed by this app **as the signed-in admin** |
+| Each person's Workspace (role family, locations, lock) | This app, in company tables other apps read |
 
 - With the Build MCP: `platform_init_artifact_app` with
   `starter: "access-manager"`.
 - In a Topline coding task: copy `scripts/artifacts/templates/access-manager`.
 
-Both give the same dependency-free Node app, which includes:
+Both give the same dependency-free Node app (one `src/index.js`) with three
+tabs:
 
-- **People**: searched from `topline.people`.
-- **A person's page**: the apps on whose access lists they appear (from
-  `topline.app_access`), plus their roles and row scopes per app, with add
-  and remove.
-- **Role permissions per app.**
-- Thirteen scaffold checks against in-memory tables.
+- **Apps**: every app set to **Only people added**, with how many people are
+  on it. Open one to add or remove people.
+- **People**: everyone in `topline.people`, with their app count, an
+  **Admin** switch (never on your own row) and a **Workspace** dialog. Open a
+  person to see and change their apps. **Add person** invites someone as a
+  member.
+- **Settings**: the role families and locations the Workspace offers.
+  Renaming or removing one updates everyone who has it.
+
+Plus scaffold checks against in-memory fakes of the Topline API and the
+tables: the admin gate, the approval screen, add and remove app access, the
+Admin switch refusing your own row, the Workspace round trip and Settings.
+
+To make it the company's own: set `TITLE` and `COMPANY` at the top of
+`src/index.js`, and rename the tables if the company has a convention.
 
 ## Who may use it
 
-- The app's owner and editors (`x-platform-artifact-access: owned`).
-- People granted `access_manager: admin` in `access_grants`.
+Only account admins. On every request the app asks Topline
+`GET /api/v1/members/{email}` as the signed-in person and goes on only when
+the role is `admin`. Everyone else is told they need to be an account admin.
 
-Everyone else gets `403`. Set the app's Sharing to **Only people added** with
-just the admins, so nobody else can even open it.
+Also set the app's Sharing so only admins can open it (for example **Only
+people added** with the admins).
 
-## Create the shared tables
-
-Run each statement with `platform_run_artifact_workspace_sql` (`scope:
-"company"`), with `documentation` that gives every column a description and a
-sensitivity (emails are `pii`). Use these names unless the company already has
-a convention. Other apps will look for them.
-
-```sql
-create table company_data.access_grants (
-  email text not null,
-  person_id text,
-  app_key text not null,
-  role text not null,
-  granted_by text not null
-)
-```
-
-```sql
-create table company_data.access_scopes (
-  email text not null,
-  person_id text,
-  app_key text not null,
-  scope_kind text not null,
-  scope_value text not null default '',
-  granted_by text not null
-)
-```
-
-```sql
-create table company_data.access_role_permissions (
-  app_key text not null,
-  role text not null,
-  permission text not null
-)
-```
-
-```sql
-create unique index access_grants_email_app_role on company_data.access_grants (email, app_key, role) where _deleted_at is null
-```
-
-- **`app_key`** is a short, stable name for each app the permissions cover,
-  such as `sales_portal` or `partner_portal`. Use the same key in that app's
-  code. Write one key per app into the handoff.
-- **Grants** store the lowercase email and, when Topline knows the person, their
-  `person_id` (looked up in `topline.people` when granted). Granting again
-  once Topline knows the person fills in the id on an email-only grant.
-
-The manifest lists the tables as `:write` and Topline's people views as
-`:read`:
+## Manifest
 
 ```json
-{ "serverTables": ["access_grants:write", "access_scopes:write", "access_role_permissions:write", "topline.people:read", "topline.app_access:read"] }
-```
-
-No `tables[]`: a browser binding would let anyone who opens the app rewrite
-everyone's permissions.
-
-## How another app reads them
-
-In the business app's manifest, list the shared tables as `:read` (never
-`:write`) next to its own tables:
-
-```json
-{ "serverTables": ["sales:read", "access_grants:read", "access_scopes:read", "access_role_permissions:read"] }
-```
-
-In its server code, look up the viewer's access for its own key on every
-request. Read the viewer from the proxy headers as in
-[Per-person views](../per-person-views/EXAMPLE.md). Then filter pages and rows
-exactly as that example does:
-
-```js
-const APP_KEY = "sales_portal";
-// By person id once the grant has one, else by email. A request without a person id
-// (:person_id is null) matches by its verified email. Bind null for a missing id, never "".
-const MATCH = "(person_id = :person_id or ((person_id is null or :person_id is null) and email = :email)) and app_key = :app_key and _deleted_at is null";
-
-export async function accessOf(sql, viewer) {
-  const who = { email: viewer.email, person_id: viewer.personId || null, app_key: APP_KEY };
-  const roles = (await sql(`select distinct role from company_data.access_grants where ${MATCH}`, who)).rows.map((r) => r.role);
-  const permissions = roles.length
-    ? (await sql(`select distinct permission from company_data.access_role_permissions where app_key = :app_key and role in (${roles.map((_, i) => `:r${i}`).join(", ")}) and _deleted_at is null`,
-        { app_key: APP_KEY, ...Object.fromEntries(roles.map((role, i) => [`r${i}`, role])) })).rows.map((r) => r.permission)
-    : [];
-  const scopes = (await sql(`select scope_kind, scope_value from company_data.access_scopes where ${MATCH}`, who)).rows;
-  return { roles, permissions, scopes };
+{
+  "platformApis": ["members:read", "members:manage", "members:admin", "app_users:read", "app_users:manage"],
+  "serverTables": ["admin_role_families:write", "admin_locations:write", "admin_person_workspace:write", "topline.people:read", "topline.app_access:read"]
 }
 ```
 
-## Who can open an app
+No `tables[]`: a browser binding would let anyone who opens the app rewrite
+everyone's Workspace.
 
-That stays with Topline:
+## Create the tables
 
-- Each app's Sharing settings decide who can open it.
-- The person's page lists the apps they're on the access list of, from
-  `topline.app_access`.
-- Members also open apps shared with the whole company, which have no row
-  there.
-
-To give someone a new app, add them in that app's Sharing (**Only people
-added**), then grant their role here. A role without access to open the app
-does nothing. Access to open the app without a role shows them nothing.
-
-## Seeding
-
-Ask the person:
-
-- which apps the access manager covers (their app keys)
-- the roles and permissions for each app
-- who the first admins are
-
-Insert them with workspace SQL (lowercase emails, `person_id` left null,
-never `''`), for example:
+Run each statement with `platform_run_artifact_workspace_sql` (`scope:
+"company"`), with `documentation` that gives every column a description and a
+sensitivity (emails are `pii`).
 
 ```sql
-insert into company_data.access_grants (email, app_key, role, granted_by) values ('cindy@acme.com', 'access_manager', 'admin', 'setup')
+create table company_data.admin_role_families (name text not null, sort_order integer not null default 0)
 ```
 
-## Tests
+```sql
+create table company_data.admin_locations (name text not null, sort_order integer not null default 0)
+```
 
-The scaffold checks show the rules to keep:
+```sql
+create table company_data.admin_person_workspace (
+  person_id text,
+  email text not null,
+  role_family text,
+  locations text[] not null default '{}',
+  locked boolean not null default false,
+  updated_by text not null,
+  updated_at timestamptz not null default now()
+)
+```
 
-- An admin, and the app's editors, can manage.
-- Anyone else gets `403`.
-- Grants and scopes are stored per app key, with lowercase emails.
-- A bad app key is refused.
-- Revokes remove the grant.
-- People search still works before Topline's people views exist.
+```sql
+create unique index admin_person_workspace_email on company_data.admin_person_workspace (email) where _deleted_at is null
+```
 
-- An admin whose person id is missing still matches by email, and a grant
-  saved with an empty id matches nobody else.
-- A real failure of Topline's people views is an error, not an empty list.
+Until they exist, the app shows "Not set up yet" with what is missing.
+Ask the person for the first role families and locations, or let the admins
+add them on the Settings tab.
 
-On the deployed draft, open it as an editor and check the people list and a
-person's page. A draft can only read through server SQL, so it can't save
-grants (`draft_is_read_only`). Seed the first admin with workspace SQL, and
-manage access after publishing. Setting `previewWrites: true` lets a draft
-save, but then the draft changes real rows.
+## Go live (in this order)
 
-Until the tables exist or are listed in `serverTables`, the app shows a "Not
-set up yet" state that names what is missing.
+1. **Publish** the app.
+2. **Give it its own site name** (Manage link > site name, for example
+   `admin-tools.<company>.topline.build`). On a shared address it gets no
+   token and can never act for people. `admin` itself is reserved.
+3. **An account admin approves Acting for people**: the app's settings,
+   **Sharing and access**, **Live app** tab, section **Acting for people**
+   (a draft can be approved before promoting it). Until then the app shows
+   "needs approval". **Every redeploy, including a chat edit, needs a fresh
+   approval.**
+4. A **non-staff** admin signs in and clicks through. Topline staff on a
+   support visit only ever see the approval screen.
 
-## Who else can write the tables
+Drafts never get a token, so a draft always shows the approval screen. So
+does a viewer who isn't a member of the account. The
+scaffold checks are the proof of the rules before go-live.
 
-Listing the tables as `:read` keeps a business app from writing them. Two
-other routes can still write them:
+## How another app reads the Workspace
 
-- An app with `serverTables: true` can read and write every company table,
-  the access tables included. Its editors could grant themselves
-  `access_manager: admin`. Give every other app a `serverTables` list.
-- Anyone who can run company workspace SQL (in chat or a coding task) can
-  change the rows directly.
+List the table as `:read` (never `:write`) and look up the viewer on every
+request, by person id once known, else by email:
 
-Treat the access tables like any other company data: whoever can change
-company tables can change who gets what.
+```js
+// serverTables: ["sales:read", "admin_person_workspace:read"]
+export async function workspaceOf(sql, viewer) {
+  const { rows } = await sql(`select role_family, array_to_json(locations)::text as locations from company_data.admin_person_workspace
+    where (person_id = :person_id or ((person_id is null or :person_id is null) and email = :email)) and _deleted_at is null limit 1`,
+    { email: viewer.email, person_id: viewer.personId || null });
+  return rows[0] ? { roleFamily: rows[0].role_family, locations: JSON.parse(rows[0].locations ?? "[]") } : null;
+}
+```
+
+Then filter pages and rows on it as in
+[Per-person views](../per-person-views/EXAMPLE.md).
+
+## Limits
+
+- The Apps tab lists only apps set to **Only people added**. Apps open to
+  every signed-in member have no people list there.
+- Removing someone from the account, signing people out and usage stats are
+  not in the Topline API yet.
+- Renaming or removing a role family or location updates people's Workspaces
+  in a second statement. If that one fails, re-save the affected people.
+- Roles and permissions **inside** each app stay with that app (see
+  [Per-person views](../per-person-views/EXAMPLE.md), which also covers
+  shared roles tables across apps).
 
 ## Don't
 
-- Let any other app list the access tables as `:write`, or use
-  `serverTables: true`. Any app that can write them can change everyone's
-  permissions.
-- Bind them to the browser with `tables[]`.
-- Copy `topline.people` into a table to edit. It is read-only. Names and
-  emails change in Topline, and the view always shows the current ones.
-- Use the access manager to let people into an app. That is the app's
-  Sharing.
+- Send the viewer token to the browser, log it, or call `/api/v1` from
+  browser code.
+- Hardcode admin email lists: Topline's member role is the source of truth.
+- Let any other app list the Workspace table as `:write`, or use
+  `serverTables: true`.
+- Copy `topline.people` or `topline.app_access` into a table to edit.
 
 ## Handoff
 
 Tell the person:
 
-- the app keys
-- the roles and permissions per app
-- who the admins are
-- how a business app reads the tables (the `accessOf` snippet above)
+- the app's link (its own site name)
+- that an admin must approve **Acting for people**, and again after every
+  change to the app
+- the Workspace table and the `workspaceOf` snippet for their other apps

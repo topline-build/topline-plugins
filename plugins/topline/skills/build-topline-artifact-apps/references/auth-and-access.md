@@ -42,8 +42,8 @@ passwords, sessions, cookies or tokens.
    when granting if `topline.people` has them, and match on the id once set
    (else the email); never write on the read path. Start from
    [Per-person views](../examples/per-person-views/EXAMPLE.md) (different pages
-   and rows per person) or, for one admin app over all the company's apps,
-   [Access manager](../examples/access-manager/EXAMPLE.md); for a single
+   and rows per person) or, for the company's admin app over people and app
+   access, [Access manager](../examples/access-manager/EXAMPLE.md); for a single
    "who may approve" check, [App roles](../examples/app-roles/EXAMPLE.md).
 3. **Decide access in server code on every request.** Look up the viewer's
    roles from the header id, answer `403` when they lack one, and send the
@@ -53,9 +53,9 @@ passwords, sessions, cookies or tokens.
 4. **Read Topline's people, never write them.** Join `topline.people` or
    `topline.app_access` to the app's own tables for "who has access" screens.
    Any SQL that would change them fails with `topline_view_read_only`. Change
-   who can open an app in its Sharing settings; `GET
-   /api/artifacts/<app id>/app-users` lists an app's people. There is no API
-   to add or remove people yet.
+   who can open an app in its Sharing settings, or from an app that acts for
+   the signed-in person through the Topline API (`/api/v1/apps/{appId}/users`,
+   `/api/v1/members`): see [Acting for people](acting-for-people.md).
 5. **Send invitations from the app.** Adding someone to an app's list doesn't
    email them. When the app should welcome people, send the message itself
    (with app messaging on, `notify` by email) with the app's live link; the
