@@ -1,0 +1,116 @@
+# Acting for people
+
+An app can call the Topline API **as the person using it**: list the
+account's members, invite one, make someone an admin, or add and remove people
+on an app's "Only people added" list. Topline checks that person's own rights
+on every call, so the app can never do more than the signed-in person could do
+in Topline themselves.
+
+The [Access manager](../examples/access-manager/EXAMPLE.md) starter (the
+"Admin" app) is built on this. Read [Auth and access](auth-and-access.md)
+first.
+
+## Which tool for which job
+
+| The app needs to | Use |
+| --- | --- |
+| Show who is in the account, or who is on each app's list | `topline.people` and `topline.app_access` views (`serverTables` `:read`) |
+| Add or remove someone on an app's list, invite a member, change who is an admin | The Topline API, acting for the signed-in person (this page) |
+| Keep roles, locations, teams or anything else the company decides | The app's own company tables |
+
+The views are read-only. Never copy them into a table to edit.
+
+## How it works
+
+1. **Declare the scopes** in `artifact-app.json`. Only these five exist:
+
+   ```json
+   { "platformApis": ["members:read", "members:manage", "members:admin", "app_users:read", "app_users:manage"] }
+   ```
+
+   | Scope | Allows |
+   | --- | --- |
+   | `members:read` | `GET /api/v1/members`, `GET /api/v1/members/{email}` |
+   | `members:manage` | The reads, plus `POST /api/v1/members` (invite), `POST /api/v1/members/{email}/invite` (resend) and `PATCH /api/v1/members/{email}` (`seat_tier`, `profiles`, `memory_access`) |
+   | `members:admin` | On top of `members:manage`: `PATCH /api/v1/members/{email}` with `{ "role": "admin" }` or `"member"`, only when the person holds account admin rights |
+   | `app_users:read` | `GET /api/v1/apps/{appId}/users` |
+   | `app_users:manage` | `POST /api/v1/apps/{appId}/users` `{ "email" }`, `PATCH .../users/{email}` `{ "status": "suspended" \| "active" }`, `DELETE .../users/{email}` |
+
+   Declare only what the app uses. With the scopes declared, the deploy
+   check lets server code name `"/api/v1/members` and `"/api/v1/apps`.
+   Any other literal `/api/...` path is still refused.
+
+2. **Call the API from server code only.** On each request from a signed-in
+   member, Topline adds two headers:
+
+   | Header | Value |
+   | --- | --- |
+   | `x-platform-viewer-token` | A short-lived token for this person and this request. Never send it to the browser or log it. |
+   | `x-platform-api-origin` | Where the Topline API lives. Build every URL from it. |
+
+   ```js
+   export function platformApi(req) {
+     const token = req.headers["x-platform-viewer-token"];
+     const origin = String(req.headers["x-platform-api-origin"] ?? "").replace(/\/+$/, "");
+     return async (method, apiPath, body) => {
+       if (!token || !origin) return { status: 401, body: { error: { code: "viewer_token_missing" } } };
+       const response = await fetch(origin + apiPath, {
+         method,
+         headers: { "authorization": `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+         ...(body === undefined ? {} : { body: JSON.stringify(body) })
+       });
+       return { status: response.status, body: await response.json().catch(() => ({})) };
+     };
+   }
+   const memberPath = (email) => "/api/v1/members/" + email.replace(/@/g, "%40").replace(/\+/g, "%2B");
+   // const me = await platformApi(req)("GET", memberPath(viewerEmail));
+   ```
+
+   Errors come back as `{ "error": { "code", "message" } }`. In a member
+   path, encode only `@` (`%40`) and `+` (`%2B`).
+
+3. **An account admin approves the deployment.** Until they do, requests
+   carry no token. The approval is in the app's settings: **Sharing and
+   access**, the **Live app** tab, section **Acting for people**. An admin
+   can approve a draft before promoting it; the approval carries over. It
+   covers one deployment: **any redeploy, including a chat edit, needs a
+   fresh approval.** Tell the person this in the handoff.
+
+## When there is no token
+
+In most of these cases the `x-platform-viewer-token` header is simply
+missing. Show a clear "needs approval" screen rather than an error:
+
+| Case | What the app sees |
+| --- | --- |
+| Not approved yet, or approved only for an older deployment | No token |
+| A draft or preview | No token. Only the live deployment gets one. |
+| The app is opened on a shared address (`<company>.topline.build/<slug>`) or a company address | No token. The app needs its **own site name** (Manage link > site name, e.g. `admin-tools.<company>.topline.build`). |
+| A Topline staff support visit | No token. Staff never act through an app. Test with a non-staff admin. |
+| The viewer isn't a member of the account (a guest on the app's list) | No token |
+| The approval was withdrawn during the request | `403 viewer_not_approved` |
+| The app was redeployed while the request ran | `401 viewer_token_stale`: ask the person to reload |
+| A token Topline doesn't accept | `401 invalid_api_key` |
+| The person lacks the right (e.g. not an admin) | `403` with `insufficient_rights` or `admin_change_needs_admin_scope` |
+
+Rules the API keeps whatever the app does:
+
+- Nobody changes their own admin role.
+- Changing an admin needs `members:admin` and the person's own admin rights;
+  Topline tells the other admins.
+- Adding someone to an app works only on an app set to **Only people added**
+  (or send `"make_named_only": true` to switch it). A suspended person is let
+  back in with `PATCH` `{ "status": "active" }`, not a new `POST`
+  (`person_suspended`). Inviting an existing member answers `409
+  member_exists`.
+- A person who also belongs to another Topline account can't be changed
+  through an app (`member_in_other_account`); an admin does it on the People
+  page.
+
+## Testing
+
+- Keep the rules in a function that takes `api` and `sql`, and test it with
+  in-memory fakes (the Access manager starter's `--test` does this). A draft
+  can never call the API, so these checks are the proof.
+- After publishing, sign in as a **non-staff** account admin on the app's own
+  site name, approve Acting for people, and click through.

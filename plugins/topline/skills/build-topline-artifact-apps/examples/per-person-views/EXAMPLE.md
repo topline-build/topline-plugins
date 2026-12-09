@@ -29,9 +29,9 @@ Both give the same dependency-free Node app, which includes:
 - fourteen scaffold checks that sign in as a rep, a manager, a partner and a
   stranger against in-memory tables
 
-If the company already runs an [Access manager](../access-manager/EXAMPLE.md),
-read its shared tables instead of creating your own (see "Using an access
-manager" below).
+When several apps should share one set of roles, see "Shared roles across
+apps" below. Who can open each app, and who is an account admin, are managed
+in the [Access manager](../access-manager/EXAMPLE.md) ("Admin") app instead.
 
 ## The model: roles, permissions, row scopes
 
@@ -182,16 +182,24 @@ with recursive downline(email) as (
 select ... from company_data.portal_sales s where s.rep_email in (select email from downline)
 ```
 
-## Using an access manager instead
+## Shared roles across apps
 
-When an [Access manager](../access-manager/EXAMPLE.md) app keeps the
-company's grants in shared tables, this app keeps no access tables of its
-own:
+When the company wants one set of roles for several apps, keep them in shared
+company tables that one admin page writes and every other app reads:
 
-- List the shared tables as `:read` (`access_grants:read`,
-  `access_scopes:read`, `access_role_permissions:read`).
-- Filter them on this app's key (`app_key = 'sales_portal'`) in `accessOf`.
-- Drop the People and access page, and link to the access manager instead.
+- Add an `app_key` column (a short, stable name per app, such as
+  `sales_portal`) to the roles, permissions and row-scope tables, and name
+  them for the company (`company_data.access_grants`, `access_scopes`,
+  `access_role_permissions`).
+- Exactly one app lists them as `:write` and has the People and access page.
+  Every other app lists them as `:read` and filters on its own key
+  (`app_key = 'sales_portal'`) in `accessOf`.
+- No other app may list them as `:write` or use `serverTables: true`: any app
+  that can write them can change everyone's permissions. Anyone who can run
+  company workspace SQL can change them too.
+
+A person's role does nothing until they can open the app (its Sharing), and
+opening an app without a role shows them nothing.
 
 ## Tests
 
