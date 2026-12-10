@@ -98,20 +98,24 @@ add them on the Settings tab.
 ## Go live (in this order)
 
 1. **Publish** the app.
-2. **Give it its own site name** (Manage link > site name, for example
-   `admin-tools.<company>.topline.build`). On a shared address it gets no
-   token and can never act for people. `admin` itself is reserved.
+2. **Check its own site name** (Manage link > site name, for example
+   `admin-tools.<company>.topline.build`). Publish assigns one if it has
+   none, and opening it on a shared address redirects there. On a shared
+   address or a company domain it gets no token and can never act for
+   people. `admin` itself is reserved.
 3. **An account admin approves Acting for people**: the app's settings,
    **Sharing and access**, **Live app** tab, section **Acting for people**
    (a draft can be approved before promoting it). Until then the app shows
    "needs approval". **Every redeploy, including a chat edit, needs a fresh
    approval.**
 4. A **non-staff** admin signs in and clicks through. Topline staff on a
-   support visit only ever see the approval screen.
+   support visit see "Topline staff can't act for people".
 
-Drafts never get a token, so a draft always shows the approval screen. So
-does a viewer who isn't a member of the account. The
-scaffold checks are the proof of the rules before go-live.
+Topline tells the app why it got no token (`x-platform-viewer-status`), and
+the starter shows a screen for each reason: needs approval, wrong address
+(with a link to its own address), draft, staff visit, not a member, not
+signed in, or unavailable (reload). With an older platform that sends no
+reason, it shows the approval screen with the usual causes. The scaffold checks are the proof of the rules before go-live.
 
 ## How another app reads the Workspace
 
