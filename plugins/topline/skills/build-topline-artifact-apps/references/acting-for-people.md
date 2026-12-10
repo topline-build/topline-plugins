@@ -78,16 +78,22 @@ The views are read-only. Never copy them into a table to edit.
 
 ## When there is no token
 
-In most of these cases the `x-platform-viewer-token` header is simply
-missing. Show a clear "needs approval" screen rather than an error:
+When there is no token, Topline sends `x-platform-viewer-status` with the
+reason, so the app can show the right screen instead of one "needs approval"
+message. Read it on the app's own same-origin fetches (a page navigation
+always reads `unavailable`). On `wrong_address`, `x-platform-app-address`
+carries the app's own site name address when it has one: link to it. The
+Admin starter (`--recipe access-manager`) has a screen for each reason.
 
 | Case | What the app sees |
 | --- | --- |
-| Not approved yet, or approved only for an older deployment | No token |
-| A draft or preview | No token. Only the live deployment gets one. |
-| The app is opened on a shared address (`<company>.topline.build/<slug>`) or a company address | No token. The app needs its **own site name** (Manage link > site name, e.g. `admin-tools.<company>.topline.build`). |
-| A Topline staff support visit | No token. Staff never act through an app. Test with a non-staff admin. |
-| The viewer isn't a member of the account (a guest on the app's list) | No token |
+| Not approved yet, or approved only for an older deployment | No token, status `approval_needed` |
+| A draft or preview | No token, status `draft`. Only the live deployment gets one. |
+| The app is opened on a shared address (`live.<company>.topline.build/<id>`, `<company>.topline.build/<slug>`) or a company address | No token, status `wrong_address`. The app needs its **own site name** (Manage link > site name, e.g. `admin-tools.<company>.topline.build`). Publish gives an app that acts for people a site name, and a page opened on a shared address redirects there. A company domain never gets a token (yet). |
+| A Topline staff support visit | No token, status `staff_visit`. Staff never act through an app. Test with a non-staff admin. |
+| The viewer isn't a member of the account (a guest on the app's list) | No token, status `not_member` |
+| Not signed in as a member (a viewer pass or company-domain hand-off) | No token, status `not_signed_in` |
+| Anything else (a cross-site request, a server problem) | No token, status `unavailable` |
 | The approval was withdrawn during the request | `403 viewer_not_approved` |
 | The app was redeployed while the request ran | `401 viewer_token_stale`: ask the person to reload |
 | A token Topline doesn't accept | `401 invalid_api_key` |
