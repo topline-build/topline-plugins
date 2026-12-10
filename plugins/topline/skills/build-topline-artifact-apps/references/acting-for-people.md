@@ -33,7 +33,7 @@ The views are read-only. Never copy them into a table to edit.
    | `members:read` | `GET /api/v1/members`, `GET /api/v1/members/{email}` |
    | `members:manage` | The reads, plus `POST /api/v1/members` (invite), `POST /api/v1/members/{email}/invite` (resend) and `PATCH /api/v1/members/{email}` (`seat_tier`, `profiles`, `memory_access`) |
    | `members:admin` | On top of `members:manage`: `PATCH /api/v1/members/{email}` with `{ "role": "admin" }` or `"member"`, only when the person holds account admin rights |
-   | `app_users:read` | `GET /api/v1/apps` (every app the person can share: `app_id`, `title`, `live_url`, `access`, `people`; `?limit=` up to 500, `?cursor=` from `next_cursor`), `GET /api/v1/apps/{appId}/users` |
+   | `app_users:read` | `GET /api/v1/apps` (every app the person can share: `app_id`, `title`, `live_url`, `access`, `people`, `usage` { `views_7d`, `views_30d`, `days_opened_30d`, `people_30d`, `people_this_month`, `last_opened_at` } or null; `?limit=` up to 500, `?cursor=` from `next_cursor`), `GET /api/v1/apps/{appId}/users` |
    | `app_users:manage` | `POST /api/v1/apps/{appId}/users` `{ "email" }`, `PATCH .../users/{email}` `{ "status": "suspended" \| "active" }`, `DELETE .../users/{email}` |
 
    Declare only what the app uses. With the scopes declared, the deploy
