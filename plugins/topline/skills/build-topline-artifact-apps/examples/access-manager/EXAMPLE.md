@@ -34,7 +34,7 @@ tabs:
   Renaming or removing one updates everyone who has it.
 
 Plus scaffold checks against in-memory fakes of the Topline API and the
-tables: the admin gate, the approval screen, add and remove app access, the
+tables: the admin gate, the no-token screens, add and remove app access, the
 Admin switch refusing your own row, the Workspace round trip and Settings.
 
 To make it the company's own: set `TITLE` and `COMPANY` at the top of
@@ -103,19 +103,16 @@ add them on the Settings tab.
    none, and opening it on a shared address redirects there. On a shared
    address or a company domain it gets no token and can never act for
    people. `admin` itself is reserved.
-3. **An account admin approves Acting for people**: the app's settings,
-   **Sharing and access**, **Live app** tab, section **Acting for people**
-   (a draft can be approved before promoting it). Until then the app shows
-   "needs approval". **Every redeploy, including a chat edit, needs a fresh
-   approval.**
-4. A **non-staff** admin signs in and clicks through. Topline staff on a
+3. A **non-staff** admin signs in and clicks through. Topline staff on a
    support visit see "Topline staff can't act for people".
 
 Topline tells the app why it got no token (`x-platform-viewer-status`), and
-the starter shows a screen for each reason: needs approval, wrong address
-(with a link to its own address), draft, staff visit, not a member, not
-signed in, or unavailable (reload). With an older platform that sends no
-reason, it shows the approval screen with the usual causes. The scaffold checks are the proof of the rules before go-live.
+the starter shows a screen for each reason: wrong address (with a link to
+its own address), draft, staff visit, not a member, not signed in, a scope
+the live version doesn't declare, or unavailable (reload). With an older
+platform that sends no reason, it shows the unavailable screen with the
+usual causes. There is no admin approval step: the app acts within the
+signed-in admin's own rights. The scaffold checks are the proof of the rules before go-live.
 
 ## How another app reads the Workspace
 
@@ -161,6 +158,7 @@ Then filter pages and rows on it as in
 Tell the person:
 
 - the app's link (its own site name)
-- that an admin must approve **Acting for people**, and again after every
-  change to the app
+- that it acts as the person using it, within their own Topline rights (no
+  approval step), and that narrower rules go in the app's own permissions
+  ([App roles](../app-roles/EXAMPLE.md))
 - the Workspace table and the `workspaceOf` snippet for their other apps

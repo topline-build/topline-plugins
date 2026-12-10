@@ -33,7 +33,7 @@ The views are read-only. Never copy them into a table to edit.
    | `members:read` | `GET /api/v1/members`, `GET /api/v1/members/{email}` |
    | `members:manage` | The reads, plus `POST /api/v1/members` (invite), `POST /api/v1/members/{email}/invite` (resend) and `PATCH /api/v1/members/{email}` (`seat_tier`, `profiles`, `memory_access`) |
    | `members:admin` | On top of `members:manage`: `PATCH /api/v1/members/{email}` with `{ "role": "admin" }` or `"member"`, only when the person holds account admin rights |
-   | `app_users:read` | `GET /api/v1/apps/{appId}/users` |
+   | `app_users:read` | `GET /api/v1/apps` (every app the person can share: `app_id`, `title`, `live_url`, `access`, `people`; `?limit=` up to 500, `?cursor=` from `next_cursor`), `GET /api/v1/apps/{appId}/users` |
    | `app_users:manage` | `POST /api/v1/apps/{appId}/users` `{ "email" }`, `PATCH .../users/{email}` `{ "status": "suspended" \| "active" }`, `DELETE .../users/{email}` |
 
    Declare only what the app uses. With the scopes declared, the deploy
@@ -69,17 +69,23 @@ The views are read-only. Never copy them into a table to edit.
    Errors come back as `{ "error": { "code", "message" } }`. In a member
    path, encode only `@` (`%40`) and `+` (`%2B`).
 
-3. **An account admin approves the deployment.** Until they do, requests
-   carry no token. The approval is in the app's settings: **Sharing and
-   access**, the **Live app** tab, section **Acting for people**. An admin
-   can approve a draft before promoting it; the approval carries over. It
-   covers one deployment: **any redeploy, including a chat edit, needs a
-   fresh approval.** Tell the person this in the handoff.
+3. **Publish.** There is no admin approval step: the live deployment gets a
+   token for each signed-in member as soon as it declares the scopes. The
+   app can only ever do what the person using it can do in Topline.
+
+## Narrower rules are the app's own
+
+Topline's check is the person's own rights. When the company wants the app
+to do less than that (only HR may invite, only regional managers may add
+people to the Sales app), keep that rule in the app: an app-owned
+permissions table checked in server code before each call, managed on a
+"People and roles" page. Start from [App roles](../examples/app-roles/EXAMPLE.md).
+Never trust the browser for it.
 
 ## When there is no token
 
 When there is no token, Topline sends `x-platform-viewer-status` with the
-reason, so the app can show the right screen instead of one "needs approval"
+reason, so the app can show the right screen instead of one generic
 message. Read it on the app's own same-origin fetches (a page navigation
 always reads `unavailable`). On `wrong_address`, `x-platform-app-address`
 carries the app's own site name address when it has one: link to it. The
@@ -87,14 +93,13 @@ Admin starter (`--recipe access-manager`) has a screen for each reason.
 
 | Case | What the app sees |
 | --- | --- |
-| Not approved yet, or approved only for an older deployment | No token, status `approval_needed` |
 | A draft or preview | No token, status `draft`. Only the live deployment gets one. |
 | The app is opened on a shared address (`live.<company>.topline.build/<id>`, `<company>.topline.build/<slug>`) or a company address | No token, status `wrong_address`. The app needs its **own site name** (Manage link > site name, e.g. `admin-tools.<company>.topline.build`). Publish gives an app that acts for people a site name, and a page opened on a shared address redirects there. A company domain never gets a token (yet). |
 | A Topline staff support visit | No token, status `staff_visit`. Staff never act through an app. Test with a non-staff admin. |
 | The viewer isn't a member of the account (a guest on the app's list) | No token, status `not_member` |
 | Not signed in as a member (a viewer pass or company-domain hand-off) | No token, status `not_signed_in` |
 | Anything else (a cross-site request, a server problem) | No token, status `unavailable` |
-| The approval was withdrawn during the request | `403 viewer_not_approved` |
+| The live version doesn't declare a scope the call needs | `403 viewer_scope_not_declared`: add it to `platformApis` and redeploy |
 | The app was redeployed while the request ran | `401 viewer_token_stale`: ask the person to reload |
 | A token Topline doesn't accept | `401 invalid_api_key` |
 | The person lacks the right (e.g. not an admin) | `403` with `insufficient_rights` or `admin_change_needs_admin_scope` |
@@ -119,4 +124,4 @@ Rules the API keeps whatever the app does:
   in-memory fakes (the Access manager starter's `--test` does this). A draft
   can never call the API, so these checks are the proof.
 - After publishing, sign in as a **non-staff** account admin on the app's own
-  site name, approve Acting for people, and click through.
+  site name and click through.
