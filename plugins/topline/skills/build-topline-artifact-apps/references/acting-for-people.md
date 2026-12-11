@@ -31,13 +31,24 @@ The views are read-only. Never copy them into a table to edit.
    | Scope | Allows |
    | --- | --- |
    | `members:read` | `GET /api/v1/members`, `GET /api/v1/members/{email}` |
-   | `members:manage` | The reads, plus `POST /api/v1/members` (invite), `POST /api/v1/members/{email}/invite` (resend) and `PATCH /api/v1/members/{email}` (`seat_tier`, `profiles`, `memory_access`) |
+   | `members:manage` | The reads, plus `POST /api/v1/members` (invite), `POST /api/v1/members/{email}/invite` (resend), `PATCH /api/v1/members/{email}` (`seat_tier`, `profiles`, `memory_access`), `DELETE /api/v1/members/{email}` (remove, `204`), `DELETE /api/v1/members/{email}/invite` (withdraw a pending invite) and `POST /api/v1/members/batch` `{ "operations": [{ "op": "add" \| "update" \| "invite" \| "remove" \| "withdraw_invite", ... }] }` (one result per row) |
    | `members:admin` | On top of `members:manage`: `PATCH /api/v1/members/{email}` with `{ "role": "admin" }` or `"member"`, only when the person holds account admin rights |
    | `app_users:read` | `GET /api/v1/apps` (every app the person can share: `app_id`, `title`, `live_url`, `access`, `people`, `usage` { `views_7d`, `views_30d`, `days_opened_30d`, `people_30d`, `people_this_month`, `last_opened_at` } or null; `?limit=` up to 500, `?cursor=` from `next_cursor`), `GET /api/v1/apps/{appId}/users` |
    | `app_users:manage` | `POST /api/v1/apps/{appId}/users` `{ "email" }`, `PATCH .../users/{email}` `{ "status": "suspended" \| "active" }`, `DELETE .../users/{email}` |
 
+   The same two scopes also open the person-first directory across apps
+   (`app_users:read` reads, `app_users:manage` writes): `GET /api/v1/app-people`
+   (filters `q`, `app_id`, `status`, `is_member`, `has_apps`; pages by
+   `cursor`), `GET /api/v1/app-people/{person}`, `POST .../{person}/apps`
+   `{ "app_ids": [...] }`, `DELETE .../{person}/apps/{appId}`,
+   `POST .../{person}/suspend` and `/resume`, and `POST /api/v1/app-people/batch`
+   `{ "operations": [{ "op": "add" | "remove" | "suspend" | "resume", "email", "app_ids"? }] }`
+   (up to 1,000 person x app operations, one result per row). An admin reaches
+   every app; anyone else only their own. Members with no apps are listed only
+   when the app also declares `members:read`.
+
    Declare only what the app uses. With the scopes declared, the deploy
-   check lets server code name `"/api/v1/members` and `"/api/v1/apps`.
+   check lets server code name `"/api/v1/members`, `"/api/v1/apps` and `"/api/v1/app-people`.
    Any other literal `/api/...` path is still refused.
 
 2. **Call the API from server code only.** On each request from a signed-in
@@ -107,8 +118,12 @@ Admin starter (`--recipe access-manager`) has a screen for each reason.
 Rules the API keeps whatever the app does:
 
 - Nobody changes their own admin role.
-- Changing an admin needs `members:admin` and the person's own admin rights;
-  Topline tells the other admins.
+- Changing or removing an admin needs `members:admin` and the person's own
+  admin rights; Topline tells the other admins. An app never removes the
+  person using it, nor the account's only admin. (An account key never
+  removes an admin at all.)
+- Removing a member is restored only by adding them again (`POST
+  /api/v1/members`), which re-invites them.
 - Adding someone to an app works only on an app set to **Only people added**
   (or send `"make_named_only": true` to switch it). A suspended person is let
   back in with `PATCH` `{ "status": "active" }`, not a new `POST`
