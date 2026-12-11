@@ -40,7 +40,10 @@ passwords, sessions, cookies or tokens.
    `person_id` (the `x-platform-viewer-id` value). Keep the email too when a
    manager grants a role before Topline knows the person, fill in `person_id`
    when granting if `topline.people` has them, and match on the id once set
-   (else the email); never write on the read path. Start from
+   (else the email); never write on the read path. An admin can change a
+   person's sign-in email (they keep their `person_id`), so treat a stored
+   email as display only and fill in `person_id` as soon as it's known: a role
+   still matched by email would go to whoever holds that address next. Start from
    [Per-person views](../examples/per-person-views/EXAMPLE.md) (different pages
    and rows per person) or, for the company's admin app over people and app
    access, [Access manager](../examples/access-manager/EXAMPLE.md); for a single
