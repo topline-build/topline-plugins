@@ -22,6 +22,12 @@ dataset only when recurring refresh was explicitly requested. Do not use
 published. A draft needs a separate refresh before its first precomputed
 result is available.
 
+## Check scheduled refreshes before publication
+
+Treat each `warmParams` entry as bound values. A date parameter needs a real date value. The string `"CURRENT_DATE"` arrives as text. For a rolling date use a supported query expression in the dataset SQL with the app's time zone. Never evaluate parameter text as SQL or invent a relative-date token.
+
+For a working draft, exercise every scheduled variant against the final dataset query and limits. A successful page load only covers the parameters it used. If a variant fails, explain which refresh is blocked and fix it before recommending publication. If you cannot run it, report the missing verification. Private copy or spacing edits need no new refresh run just to save.
+
 ## Refresh a draft
 
 Use the version you just deployed. Each call can wait up to 20 seconds.

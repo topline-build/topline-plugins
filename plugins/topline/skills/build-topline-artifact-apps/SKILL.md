@@ -5,9 +5,28 @@ description: Design, build, extend, or review applications on the Topline artifa
 
 # Build Topline Artifact Apps
 
-Build the smallest truthful application that fits the artifact contract. Start from a blessed template, keep runtime authority behind platform routes and brokers, and leave a deployed, smoked, validated draft for operator-controlled promotion.
+Build the smallest truthful application that fits the artifact contract. Start new builds from a blessed template and keep runtime authority behind platform routes and brokers. For a working build, leave a deployed, smoked, validated draft for operator-controlled promotion.
 
 First time using this skill — or unsure what a step produces? Read [Worked walkthrough](examples/worked-walkthrough/EXAMPLE.md): one small request ("summarize a visit note") taken through every section below in order, ending at the operator-controlled draft. It doubles as the minimal one-Bedrock-call reference for artifacts that do not need an agent loop.
+
+## Design first for a new comparison dashboard
+
+When someone is still deciding the layout for one count by group over two periods, offer an interactive sample or a working build. Honor a stated preference. Skip the question for clear implementation requests, defined reports and existing apps. Use [Design first](references/design-first.md) for chat preview tools, scope and the handoff to the working app. A request for a sample alone ends at the sample.
+
+## Match the effort to the request
+
+In chat, check `apps` action `work` for an existing app. Choose the least expensive step that satisfies the person's intent. Honor explicit preferences and avoid asking the person to pick a technical mode.
+
+| Intent | What to do | Time and compute |
+| --- | --- | --- |
+| Discuss, estimate, check status or reopen an existing result | Answer from current evidence. Link the matching draft when available. | No new coding task or build |
+| Explore an undecided comparison dashboard | Offer the interactive sample above. Label the data as examples. | Chat and a browser render, no coding sandbox |
+| Change copy, layout or small bits of logic | For an available private save, use `run_agent_task` start or delegate with `artifactId`, `quickEditVersionId` and a clear private-save brief. | Coding time, often seconds for small edits. No deployment or full review |
+| Check a calculation or behavior | Request the smallest useful check. Say what it covered. Use a running preview only when needed and available. | Tests and a running sandbox use additional compute |
+| Try the updated app or change data connections | Use `apps` action `prepare` with the saved revision for a requested draft of existing edits. Use a normal build for configuration. | Build, deployment, checks and review can take minutes |
+| Publish | Confirm the reviewed version still matches the draft and require explicit approval. | No new build merely to inspect a version |
+
+Reuse an active task with `run_agent_task` action `message`. During preparation, changes queue for later. Never interrupt or repeat the build. For a pause, open the task's chat. On failure, check the last confirmed save, explain what remains and offer one recovery step. Never retry a failed preparation automatically or silently replace a private save with a build. If a private batch cannot include a configuration change, explain that before changing scope. The running app stays unchanged by private edits. Report what the team can see in plain language.
 
 ## Classify the request before coding
 

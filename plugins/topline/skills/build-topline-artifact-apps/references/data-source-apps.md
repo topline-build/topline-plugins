@@ -46,9 +46,18 @@ New tables in the dataset are listed on the app page, never copied until added t
 `source.config.json`.
 
 The Google Ads tile copies `scripts/artifacts/templates/google-ads`: `src/ads.py`
-calls `googleAds:search` with the company's own OAuth client (secrets
-`googleAdsClientId`, `googleAdsClientSecret`, `googleAdsRefreshToken`; no developer token, since
-Google retired them).
+calls `googleAds:search` through the company's own Google Cloud project (Google's
+API policy forbids a shared one). `settings.auth` picks the sign-in:
+`service_account` (secret `googleAdsServiceAccountJson`; the service account is added
+as a user in Google Ads, and its email shows in the app's error advice) or `oauth`
+(secrets `googleAdsClientId`, `googleAdsClientSecret`, `googleAdsRefreshToken`). No
+developer token, since Google retired them. Apps made before the service account
+option lack its code: to switch one, bring over from the template `src/ads.py`, the
+`SECRETS` table and `auth=` argument in `src/app.py`, the `auth` setting in
+`src/check.py` and `settings_of`, the service-account advice in `action_for`
+(`src/sync.py`; keep the app's own queries), and `google-auth` in `requirements.txt`.
+Then set `auth` in `source.config.json` and ask the person to add the key through the
+secure key card.
 `src/sync.py` replaces `customer` and `campaigns` (snapshots) and upserts
 `campaign_daily_performance` for the last `conversionLookbackDays` days in the
 account's time zone (all `historyDays` on the first run or when `customerId`,
@@ -191,7 +200,8 @@ new, empty data source.
 ## Python helper
 
 ```python
-import json, os, requests
+import json, os, time, requests
+from urllib3.util import Timeout
 from decimal import Decimal
 from urllib.parse import urlencode
 
@@ -207,10 +217,15 @@ def plain(value):
     return value
 
 class ToplineSource:
-    """Writes one source's tables through /api/v1/sources. Build one per request."""
+    """Writes one source's tables through /api/v1/sources. Build one per request.
 
-    def __init__(self, headers, instance_key, name, table_group=None):
+    route_ends: time.monotonic() when the route is stopped, taken once as the route starts and
+    passed to every source the route builds. No call outlives the route, and the last
+    `reserve` seconds stay for cleanup (releasing a lease, saving an error)."""
+
+    def __init__(self, headers, instance_key, name, table_group=None, route_ends=None, reserve=10.0):
         self.origin = headers["x-platform-api-origin"].rstrip("/")
+        self.route_ends, self.reserve = route_ends, reserve
         self.session = requests.Session()
         self.session.headers.update({
             "Authorization": f"Bearer {headers['x-platform-api-token']}",
@@ -222,8 +237,19 @@ class ToplineSource:
         self.source = self._call("POST", "/api/v1/sources", body)
         self.base = f"/api/v1/sources/{self.source['sourceId']}"
 
+    def _seconds(self):
+        if self.route_ends is None:
+            return 60
+        now = time.monotonic()
+        work = self.route_ends - self.reserve - 1 - now
+        left = work if work >= 0.5 else self.route_ends - 1 - now   # inside the reserve: cleanup gets the rest
+        if left < 0.5:
+            raise requests.Timeout("no time left in this run")       # the next run continues from saved state
+        return min(60, left)
+
     def _call(self, method, path, body=None):
-        response = self.session.request(method, self.origin + path, json=plain(body), timeout=60)
+        timeout = Timeout(total=self._seconds())                     # connect and each read cut at the time left
+        response = self.session.request(method, self.origin + path, json=plain(body), timeout=timeout)
         if response.status_code >= 400:
             error = response.json().get("error", {}) if response.content else {}
             raise RuntimeError(f"{method} {path}: {response.status_code} {error.get('code')} {error.get('nextAction', '')}")
@@ -270,17 +296,22 @@ TIMEOUT_SECONDS = 120                       # same as resources.timeoutSeconds i
 def sync(request: Request):
     if request.headers.get("x-platform-scheduled") != "sync" and request.headers.get("x-platform-artifact-access") not in ("owned", "internal"):
         raise HTTPException(403, "scheduled_only")
-    deadline = time.monotonic() + TIMEOUT_SECONDS - 20   # resources.timeoutSeconds, minus room for the last batch
-    for vendor in vendors():                   # one source per vendor
-        src = ToplineSource(request.headers, vendor["id"], vendor["name"])
-        src.table("customers", CUSTOMER_COLUMNS, ["office_id", "customer_id"], "Customers")
-        cursor = src.state().get("customers_cursor")
-        while time.monotonic() < deadline:
-            page, next_cursor = fetch_customers(vendor, cursor)   # the API's own paging, ported as-is
-            if not page:
-                break
-            src.upsert("customers", [to_row(record) for record in page], state={"customers_cursor": next_cursor})
-            cursor = next_cursor
+    route_ends = time.monotonic() + TIMEOUT_SECONDS      # when the platform stops this route
+    deadline = route_ends - 20                           # stop starting work here: room for the last batch
+    try:
+        for vendor in vendors():               # one source per vendor
+            src = ToplineSource(request.headers, vendor["id"], vendor["name"], route_ends=route_ends)
+            src.table("customers", CUSTOMER_COLUMNS, ["office_id", "customer_id"], "Customers")
+            cursor = src.state().get("customers_cursor")
+            while time.monotonic() < deadline:
+                page, next_cursor = fetch_customers(vendor, cursor)   # the API's own paging, ported as-is
+                if not page:
+                    break
+                src.upsert("customers", [to_row(record) for record in page], state={"customers_cursor": next_cursor})
+                cursor = next_cursor
+    except requests.Timeout:
+        # A call ran out of the run's time: nothing is lost, the next run goes on from the saved cursor.
+        return {"ok": True, "continues": True, "warning": "topline_deadline"}
     return {"ok": True}
 ```
 

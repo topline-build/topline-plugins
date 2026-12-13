@@ -48,21 +48,32 @@ dedupe on the delivery ID either way.
 
 ## Stripe, Slack and Standard Webhooks
 
-These put the timestamp inside the signature header or use their own secret
-format (`whsec_` keys), which the generic check doesn't parse. Don't use
-`verify`: list the headers in `passHeaders` and verify in your code with the
-provider's official SDK helper, using the secret from `platformSecrets.get`.
+These have named schemes, so Topline checks them before your code runs (the
+generic fields don't apply):
 
-- Stripe: `passHeaders: ["stripe-signature"]`, then
-  `stripe.webhooks.constructEvent(rawBody, req.headers["stripe-signature"], secret)`.
-- Slack: `passHeaders: ["x-slack-signature", "x-slack-request-timestamp"]`;
-  the signature is `v0=` + HMAC-SHA256 of `v0:<timestamp>:<body>`. Use the
-  Slack SDK's verifier and check the timestamp is within five minutes.
-- Standard Webhooks (Svix and others): `passHeaders: ["webhook-id",
-  "webhook-timestamp", "webhook-signature"]`, then the `standardwebhooks`
-  library's `verify`.
+```json
+{
+  "passHeaders": ["stripe-signature"],
+  "verify": { "scheme": "stripe", "secret": "stripe_webhook_secret" }
+}
+```
 
-Use the raw body bytes for these checks, never re-serialized JSON.
+- Stripe: `scheme: "stripe"`, secret = the endpoint's `whsec_...` signing
+  secret. Checks `stripe-signature` (`t=` timestamp, `v1=` signatures).
+- Slack: `scheme: "slack"`, secret = the app's Signing Secret. Checks
+  `x-slack-signature` (`v0=` HMAC-SHA256 of `v0:<timestamp>:<body>`) and
+  `x-slack-request-timestamp`.
+- Standard Webhooks (Svix, Clerk, Resend and others): `scheme:
+  "standard-webhooks"`, secret = the `whsec_...` key. Checks `webhook-id`,
+  `webhook-timestamp` and `webhook-signature`.
+
+Each refuses a timestamp more than 300 seconds off; `toleranceSeconds` changes
+that. List the scheme's headers above in `passHeaders` (publish refuses the
+route otherwise); `verify` takes only `scheme`, `secret` and
+`toleranceSeconds`. Dedupe on
+the provider's event id (Stripe `id`, Slack `event_id`, Standard Webhooks
+`webhook-id`). An agent trigger can use the same providers with no app at all
+(verify mode "Signed by a provider").
 
 ## Typeform
 
