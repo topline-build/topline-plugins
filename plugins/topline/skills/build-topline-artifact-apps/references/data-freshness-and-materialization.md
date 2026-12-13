@@ -1,9 +1,10 @@
 # Data Freshness and Materialization
 
-Freshness is a product contract, not just a cache setting. State the source,
-metric window, expected latency, TTL, and what the UI shows before deciding on a
-pattern. Validate the final metric against bounded read-only SQL before calling
-it ready.
+Decide how current each metric must be. Record the source's sync window,
+the dataset's cache lifetime and the timestamp the viewer will see. For
+example, refreshing a page at noon can return a freshly computed total from
+a source that last synced at 9 a.m. Label the source coverage separately
+from the time the app calculated the total.
 
 ## Four supported delivery shapes
 
@@ -18,14 +19,28 @@ it ready.
 `warmParams` for every declared variant. The same schedule mode may warm a live
 dataset only when recurring refresh was explicitly requested. Do not use
 `precompute_static` for cache-only work. Schedules start only when the app is
-published; a draft gets none. After a new or changed precomputed or cached
-dataset, queue a refresh so the first private object exists before smoke:
-`refresh_artifact_data` in a Topline coding task (call it again with the
-returned `refreshTaskName` to read the result), or
-`platform_refresh_artifact_data` with the Build MCP. Each call waits up to 20
-seconds for the warm, so it usually answers with each dataset's result; if it
-is still running, call again after `retryAfterSeconds`. Every deploy starts
-with empty precomputed datasets, so smoke after the refresh has succeeded.
+published. A draft needs a separate refresh before its first precomputed
+result is available.
+
+## Refresh a draft
+
+Use the version you just deployed. Each call can wait up to 20 seconds.
+If the refresh is pending, queued or running, wait for `warm.retryAfterSeconds` and
+check the same run with the corresponding tool.
+
+| Where you are working | Start a refresh | Check the same refresh |
+| --- | --- | --- |
+| Topline coding task | Call `refresh_artifact_data` with `artifactId` and `artifactVersionId`. | Pass `artifactId` and the returned `refreshTaskName` to the same tool. |
+| External Build MCP session | Call `platform_refresh_artifact_data` with `sessionId`, `artifactVersionId` and a fresh `idempotencyKey`. | Repeat the exact request with the same key. A new key can start another paid refresh. |
+
+Check `warm.state` and each dataset's outcome. A failed dataset can sit
+beside a successful one. For `statement_timeout`, inspect the affected
+query and its `timeoutMs` budget. If `possiblyTruncated` is set, check
+whether the query's `LIMIT` or `maxRows` cut off the result. Confirm the
+route returns the expected
+data before running smoke. A new deployment needs its own refresh.
+
+## Other schedule modes
 
 `precompute_static` is for rebuilding precomputed HTML/assets; its schedule is
 part of the manifest-owned app contract. `maintenance` is available for
@@ -36,8 +51,11 @@ create one by hand, and no raw scheduler job.
 
 ## Implementation checklist
 
-1. Discover catalog resources, describe the chosen resource, and prototype a
-   bounded read-only query with `run_psql`.
+1. Use `list_data_catalog` and `describe_data_resource` to verify table names,
+   columns and types. Test the final SQL and parameter sets with `run_psql`
+   in a coding task or `run_sql` through Workspace MCP. If a query returns a
+   pending `queryId`, poll `psql_query_status` or `sql_query_status`,
+   respectively, instead of issuing a duplicate query.
 2. Declare the final dataset SQL, matching route, and limits (`maxRows`,
    `maxBytes`, `timeoutMs`), plus TTL or precompute parameters.
 3. Make the UI label its update/freshness state and handle unavailable, empty,
