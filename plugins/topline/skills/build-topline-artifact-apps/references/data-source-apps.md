@@ -28,6 +28,73 @@ tables and keys), keep the source and its table group, deploy the draft and chec
 a run, then stop for the person to Publish: scheduled jobs run only on the
 published app.
 
+## Google Sheets, BigQuery and Google Ads
+
+The Data Sources Google Sheets tile copies `scripts/artifacts/templates/google-sheets`
+into the customer's app: `src/sync.py` reads each chosen range with the Sheets API,
+keeps the first-row header rules (`src/headers.py`), and writes one table per range
+keyed by `row_number`, replaced on every refresh (snapshot). Its schedule comes from
+the create form's cron and time zone.
+
+The BigQuery tile's wizard copies `scripts/artifacts/templates/bigquery`: `src/sync.py`
+copies each chosen table by its change (cursor) column with a lookback of
+max(max_staleness + 15 min, 30 min), runs a nightly full refresh of every table
+as a snapshot (deleted and late rows), and pages BigQuery results across runs (state
+`table.<name>.progress`; the `continue` job picks up a run cut short). Tables
+without a change column are copied whole each run. Queries bill `billingProjectId`.
+New tables in the dataset are listed on the app page, never copied until added to
+`source.config.json`.
+
+The Google Ads tile copies `scripts/artifacts/templates/google-ads`: `src/ads.py`
+calls `googleAds:search` with the company's own OAuth client (secrets
+`googleAdsClientId`, `googleAdsClientSecret`, `googleAdsRefreshToken`; no developer token, since
+Google retired them).
+`src/sync.py` replaces `customer` and `campaigns` (snapshots) and upserts
+`campaign_daily_performance` for the last `conversionLookbackDays` days in the
+account's time zone (all `historyDays` on the first run or when `customerId`,
+`historyDays` or `apiVersion` changes), then deletes rows in that window Google no
+longer returns. Its saved place (`read.page`) is Google's page token, good for
+about two hours.
+
+To read Google data in any app, add `"google_sheets:read"` or `"bigquery:read"` to
+`platformApis` and, from server code, `POST <x-platform-api-origin>/api/v1/google/sheets-token`
+(or `/bigquery-token`) with `x-platform-api-token`. The answer
+`{accessToken, expiresAt, scope, identity}` is a read-only token for the account's
+own Google reader identity; the Sheet or dataset must be shared with `identity`.
+Cache it until shortly before `expiresAt`; never log it or send it to the browser.
+`409 google_identity_shared` means this account still uses Topline's shared identity:
+tell the person, or use their own service-account key kept as an app secret.
+
+## PostgreSQL
+
+The PostgreSQL tile's setup page saves a connection (host, TLS, network mode, a
+read-only login) and lets the person pick tables; **Start first sync** copies
+`scripts/artifacts/templates/postgresql`. Create binds that saved connection to the
+app's own source (the setup page's empty source is archived), so the connection's
+health checks, failure emails and certificate warnings carry on under the app.
+The app holds no database keys and never names the host: an artifact Lambda has no
+fixed address to allow-list, so the customer's Topline server runs each read.
+
+From server code, with `"postgresql:read"` in `platformApis`:
+`POST <x-platform-api-origin>/api/v1/postgresql/query` with `x-platform-api-token`
+and `{sql, params, deadlineMs, maxBytes?, sourceId?}` (`sourceId` only when the app
+owns two PostgreSQL sources). The server opens the bound connection, runs one
+`BEGIN READ ONLY` transaction with `statement_timeout` just inside `deadlineMs`, and
+streams rows through a cursor up to `maxBytes` (8 MB default): the answer is
+`{columns: [{name, type}], rows (arrays), truncated, bytes}`; on `truncated`, read on
+by keyset. bigint and numeric come back as text, dates and timestamps as PostgreSQL's
+own text in UTC, bytea as base64. Anything that writes, a second statement, `SET` or
+`COPY` is refused (`postgresql_query_invalid`, `postgresql_not_read_only`); a login
+that can reach other servers (dblink, foreign data wrappers) is refused
+(`postgresql_remote_sessions_detected`). 503 is brief: retry. 504
+`postgresql_statement_timeout`: read a smaller page.
+
+The template's `src/sync.py` reads one table at a time by (cursor, primary key)
+keyset, starting `lookbackSeconds` (300) earlier on the cursor at the start of each
+read; tables without a cursor column, and every table in the nightly `full` run, are
+read as a snapshot so deleted rows go too. `settings.syncWindow` keeps scheduled
+runs to the given hours.
+
 ## Before writing code
 
 1. Quote the person's goal and the source of truth they gave (API docs, a reference
@@ -43,7 +110,8 @@ published app.
 ## Manifest
 
 - A server part (Node or Python).
-- `"platformApis": ["sources:write"]`. Anyone who can set up data sources (every
+- `"platformApis": ["sources:write"]` (plus `google_sheets:read` or `bigquery:read`
+  to read Google data). Anyone who can set up data sources (every
   Builder) grants it the first time they save or deploy the app; someone who
   can't gets `platform_api_admin_required` and asks a Builder or admin to deploy
   once. An app made from a Data Sources template already holds it.
@@ -73,6 +141,7 @@ or touch it; anything else is 404.
 | `GET` / `DELETE /api/v1/sources/{sourceId}` | Read one; archive one (its tables stay). Creating the same instanceKey again restores it with its table group and rows, but not its saved state, so the next run starts from the beginning (safe: upserts repeat cleanly). The draft and the published app share the same sources (a draft's writes are real), and only the published app can archive (409 `draft_cannot_archive`). |
 | `PUT /api/v1/sources/{sourceId}/tables/{table}` `{columns, primaryKey, label?, description?}` | Creates the table, or adds new columns. Types: `text`, `integer`, `number`, `boolean`, `date`, `timestamp`, `json`. Mark PII with `"sensitivity": "pii"`. Columns are never dropped or retyped and the key never changes (409 says what differs): add a new column instead. Call it at the start of every run; it is cheap when nothing changed. A table someone dropped answers 409 `app_table_retired` to any deployment made before the drop: stop declaring it (see Dropping a table). |
 | `POST .../tables/{table}/rows` `{mode, rows, state?}` | One batch in one transaction. `upsert` (default) inserts new rows and, on existing rows, replaces only the columns the batch names (other columns keep their values); `insert_only` never changes an existing row's values, only marks it as seen for snapshots (as-sold or first-seen capture); `delete` removes rows by key (rows carry only key columns). `state` is saved in the same transaction, so a checkpoint never runs ahead of its rows. Every value must match its column type (400 `value_invalid` names the column): integers as numbers or digit strings, dates as `YYYY-MM-DD`, timestamps as ISO 8601 with `Z` or an offset (convert the API's local times first). |
+| `GET .../tables/{table}/rows?limit=&after=&columns=` | Read the app's own rows back in primary key order, one page at a time: `{rows, next}`. Send `next` back as `after` (URL-encoded JSON) until it is `null`. Key columns and `_synced_at` always come back; `columns=a,b` limits the rest. Integer and number keys in `next` are strings so no digits are lost; read with `parse_float=Decimal` (every non-integer number, json columns included, becomes a Decimal) and send Decimals back as strings. A page can end early at about 8 MB (`pageEnded: "bytes"`); `next` continues it. Use it to reconcile against what the app already stored (a registry of ids to re-check), not to copy data elsewhere. |
 | `POST .../tables/{table}/snapshot` `{action: "begin" \| "finish" \| "cancel"}` | Full reconcile for APIs that can't report deletes: `begin`, upsert every row the API still has (across as many runs as needed), then `finish` deletes rows no write touched since `begin` and returns `deleted` and `rowCount`. |
 | `GET` / `PUT /api/v1/sources/{sourceId}/state` `{state: {key: value}}` | The app's saved checkpoints; a `null` value deletes a key. |
 
@@ -122,7 +191,20 @@ new, empty data source.
 ## Python helper
 
 ```python
-import os, requests
+import json, os, requests
+from decimal import Decimal
+from urllib.parse import urlencode
+
+
+def plain(value):
+    # rows() reads numbers as Decimal (no lost digits); they go back as digit strings.
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain(v) for v in value]
+    return value
 
 class ToplineSource:
     """Writes one source's tables through /api/v1/sources. Build one per request."""
@@ -141,11 +223,11 @@ class ToplineSource:
         self.base = f"/api/v1/sources/{self.source['sourceId']}"
 
     def _call(self, method, path, body=None):
-        response = self.session.request(method, self.origin + path, json=body, timeout=60)
+        response = self.session.request(method, self.origin + path, json=plain(body), timeout=60)
         if response.status_code >= 400:
             error = response.json().get("error", {}) if response.content else {}
             raise RuntimeError(f"{method} {path}: {response.status_code} {error.get('code')} {error.get('nextAction', '')}")
-        return response.json() if response.content else None
+        return json.loads(response.text, parse_float=Decimal) if response.content else None
 
     def table(self, name, columns, primary_key, label=None):
         return self._call("PUT", f"{self.base}/tables/{name}", {"columns": columns, "primaryKey": primary_key, **({"label": label} if label else {})})
@@ -164,6 +246,16 @@ class ToplineSource:
 
     def state(self):
         return self._call("GET", f"{self.base}/state")["state"]
+
+    def rows(self, table, columns=None, page_size=1000):
+        after = None
+        while True:
+            query = {"limit": str(page_size), **({"columns": ",".join(columns)} if columns else {}), **({"after": json.dumps(after)} if after is not None else {})}
+            page = self._call("GET", f"{self.base}/tables/{table}/rows?{urlencode(query)}")
+            yield from page["rows"]
+            after = page.get("next")
+            if after is None:
+                return
 
     def save_state(self, values):
         return self._call("PUT", f"{self.base}/state", {"state": values})

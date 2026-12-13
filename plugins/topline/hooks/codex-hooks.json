@@ -1,0 +1,25 @@
+{
+  "description": "Topline company memory check: after a turn where you state a decision, rule, owner or correction, the agent offers to save it to Topline memory.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require(require('path').join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'scripts','memory-capture.cjs'))\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require(require('path').join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'scripts','memory-capture.cjs'))\""
+          }
+        ]
+      }
+    ]
+  }
+}
