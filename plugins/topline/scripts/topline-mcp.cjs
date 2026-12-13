@@ -1,5 +1,5 @@
 const { spawn } = require("node:child_process");
-const args = ["-y","@topline-build/harness-mcp@0.9.45"];
+const args = ["-y","@topline-build/harness-mcp@0.9.49"];
 {
   const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
   const pkg = "@topline-build/harness-mcp", floor = "0.9.44", maxAge = 21600000;

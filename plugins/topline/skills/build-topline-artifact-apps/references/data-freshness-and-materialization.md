@@ -24,7 +24,9 @@ result is available.
 
 ## Check scheduled refreshes before publication
 
-Treat each `warmParams` entry as bound values. A date parameter needs a real date value. The string `"CURRENT_DATE"` arrives as text. For a rolling date use a supported query expression in the dataset SQL with the app's time zone. Never evaluate parameter text as SQL or invent a relative-date token.
+`warmParams` holds bound values. SQL text such as `"CURRENT_DATE"` stays text. For a moving date, use `"warmParams": [{"startDate":{"$date":"today","offsetDays":-6},"endDate":{"$date":"today"}}]` with string parameters. Topline resolves these to `YYYY-MM-DD` calendar dates before validation and caching. The default zone is the enabled `refresh_live_cache` schedule’s `timezone`. When schedules use different zones or there is no such schedule, give each date an explicit `timeZone`, for example `{"$date":"today","timeZone":"America/Denver"}`. An integer `offsetDays` moves by calendar days, including over daylight saving changes.
+
+At publish, Topline runs each scheduled dataset and variant as the app owner without populating caches. Datasets that require per-viewer access checks remain viewer-only. If a check fails, use the named dataset and zero-based `warmParams` index to reproduce it. Correct the inputs or query before retrying.
 
 For a working draft, exercise every scheduled variant against the final dataset query and limits. A successful page load only covers the parameters it used. If a variant fails, explain which refresh is blocked and fix it before recommending publication. If you cannot run it, report the missing verification. Private copy or spacing edits need no new refresh run just to save.
 
