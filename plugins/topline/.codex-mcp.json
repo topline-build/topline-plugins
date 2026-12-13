@@ -9,7 +9,7 @@
       "env": {
         "TOPLINE_MCP_SURFACE": "topline",
         "TOPLINE_MCP_PROTOCOL_VERSION": "2025-11-25",
-        "TOPLINE_PLUGIN_VERSION": "0.4.111",
+        "TOPLINE_PLUGIN_VERSION": "0.4.112",
         "TOPLINE_PLUGIN_CLIENT": "codex",
         "TOPLINE_PLUGIN_SOURCE": "public"
       }
