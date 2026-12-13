@@ -69,12 +69,14 @@ in which the user said something like "remember…", "going forward…", "we dec
 "Topline company memory check." (in Claude Code as Stop hook feedback, in Codex as a
 continuation prompt). In that turn:
 
-1. If the `memory` tool isn't available, stop without mentioning the check.
+1. If the `memory` tool isn't available or isn't allowed, stop without mentioning
+   the check.
 2. For each durable fact the user stated in their own words, search first and skip
    what is already there.
 3. Save only what they asked you to remember, quoting them; ask once, in one short
    question, about anything else, and save only what they agree to.
-4. With no person present (a scheduled or automated run), save nothing.
+4. With no person present (a scheduled, automated or non-interactive run), save
+   nothing and don't ask.
 5. Never save your own inference. If nothing qualifies, finish without mentioning
    the check.
 
