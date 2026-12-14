@@ -12,7 +12,8 @@ and Topline never decides what an app shows.
 | Signing people in (Google, or an emailed code where the account has it) | Roles, permissions and teams inside the app |
 | Who can open the app (Sharing: members, **Only people added**, company domain, link) | Which rows, pages and buttons each person sees |
 | One stable person id per person in the account | Its own people, roles and permissions tables, keyed on that id |
-| The lists of people and app access (read-only views) | Invitations and onboarding messages, if it wants them |
+| The lists of people and app access (read-only views) | Any welcome or onboarding messages beyond Topline's invite |
+| Member and app invites (emailed in the company's brand) | |
 
 Topline does not keep roles inside apps, and an app never handles Auth0,
 passwords, sessions, cookies or tokens.
@@ -31,6 +32,21 @@ passwords, sessions, cookies or tokens.
   the manifest's `serverTables` names `topline.people:read` or
   `topline.app_access:read`; chat SQL and the Data explorer read them too.
 
+## Which tool for which job
+
+| The app needs to | Use |
+| --- | --- |
+| Show who is in the account and who is on each app's list | `topline.people`, `topline.app_access` (`serverTables` `:read`) |
+| Add or remove people on apps, invite, resend or withdraw invites, remove members, change who is an admin | The Topline API acting for the signed-in person (`platformApis`): [Acting for people](acting-for-people.md) |
+| Decide what each person sees inside the app (roles, permissions, row scopes, locations) | The app's own company tables, keyed on `person_id` |
+
+All three key on the same `person_id` (`x-platform-viewer-id`), so a person's
+row in `topline.people`, their app access and their roles in the app join
+on it. There is no grant to request: declaring `platformApis` and publishing
+is enough, and the app can only do what the signed-in person could do in
+Topline. A draft gets no token, so it can read but never change access; the
+live app's own site name can.
+
 ## How to build access into an app
 
 1. **Let Sharing decide who gets in.** Don't build a login page, a password
@@ -45,8 +61,9 @@ passwords, sessions, cookies or tokens.
    email as display only and fill in `person_id` as soon as it's known: a role
    still matched by email would go to whoever holds that address next. Start from
    [Per-person views](../examples/per-person-views/EXAMPLE.md) (different pages
-   and rows per person) or, for the company's admin app over people and app
-   access, [Access manager](../examples/access-manager/EXAMPLE.md); for a single
+   and rows per person) or, for the company's admin app over people, app
+   access and the member directory (invite, resend, remove, admin role),
+   [Access manager](../examples/access-manager/EXAMPLE.md); for a single
    "who may approve" check, [App roles](../examples/app-roles/EXAMPLE.md).
 3. **Decide access in server code on every request.** Look up the viewer's
    roles from the header id, answer `403` when they lack one, and send the
@@ -59,10 +76,13 @@ passwords, sessions, cookies or tokens.
    who can open an app in its Sharing settings, or from an app that acts for
    the signed-in person through the Topline API (`/api/v1/apps/{appId}/users`,
    `/api/v1/members`): see [Acting for people](acting-for-people.md).
-5. **Send invitations from the app.** Adding someone to an app's list doesn't
-   email them. When the app should welcome people, send the message itself
-   (with app messaging on, `notify` by email) with the app's live link; the
-   person then signs in through Topline.
+5. **Let Topline send the invite.** Adding someone through the API with
+   `"send_invite": true` emails them Topline's invite in the company's brand
+   with the app's live link; `POST /api/v1/apps/{appId}/users/{person}/invite`
+   sends it again. Inviting a member (`POST /api/v1/members`) emails them
+   (a chat-only member signs in through chat instead). Without `send_invite` nobody is emailed. Send your own message (with
+   app messaging on, `notify` by email) only for anything beyond that, such
+   as onboarding steps; the person still signs in through Topline.
 
 ## Don't
 

@@ -6,6 +6,10 @@
 everyone in the company with their apps, a switch to make someone an admin,
 and each person's role family and locations that our other apps read."
 
+Also this starter: "Build a member directory for our admins: list everyone,
+invite people, resend invites and change who is an admin." The People tab is
+that directory, and it runs on its own without the Workspace tables.
+
 ## Fit and starting point
 
 Read [Auth and access](../../references/auth-and-access.md) and
@@ -14,7 +18,7 @@ Read [Auth and access](../../references/auth-and-access.md) and
 | What | Who keeps it |
 | --- | --- |
 | Signing people in, a stable person id | Topline |
-| Who can open each app, who is an account admin | Topline, changed by this app **as the signed-in admin** |
+| Who can open each app, who is a member or an account admin, invites | Topline, changed by this app **as the signed-in admin** |
 | Each person's Workspace (role family, locations, lock) | This app, in company tables other apps read |
 
 - With the Build MCP: `platform_init_artifact_app` with
@@ -26,16 +30,42 @@ tabs:
 
 - **Apps**: every app set to **Only people added**, with how many people are
   on it. Open one to add or remove people.
-- **People**: everyone in `topline.people`, with their app count, an
+- **People** (the member directory): everyone in `topline.people`, labelled
+  from the members API as **Admin**, **Member**, **Invited** (invite sent,
+  never signed in), **Chat only**, **Removed** or **App guest** (on an app's
+  list, not a member), with their seat and app count. Search and a **Show**
+  filter (members, invited, app guests, removed) work on the loaded list. Each
+  row offers what fits: **Resend invite** and **Withdraw invite** for invited
+  people, **Remove from account** for members (optionally taking them off
+  their apps too), **Invite as member** or **Invite again** for the rest, the
   **Admin** switch (never on your own row) and a **Workspace** dialog. Open a
-  person to see and change their apps. **Add person** invites someone as a
-  member.
+  person to see and change their apps. **Add person** adds someone to apps
+  and, if ticked, invites them as a member.
 - **Settings**: the role families and locations the Workspace offers.
   Renaming or removing one updates everyone who has it.
 
+Adding someone to an app emails them Topline's invite with the app's link
+(in the company's brand) unless the admin unticks **Email them an invite**;
+an app's people list has **Resend invite** (at most one per person per app
+every 10 minutes; the page says when to try again).
+
 Plus scaffold checks against in-memory fakes of the Topline API and the
-tables: the admin gate, the no-token screens, add and remove app access, the
-Admin switch refusing your own row, the Workspace round trip and Settings.
+tables: the admin gate, the no-token screens, add and remove app access with
+and without the invite email, the directory's labels across pages of
+members, resend, withdraw and remove (never your own row, refusals come back
+with Topline's reason), the Admin switch refusing your own row, the
+Workspace round trip, Settings, and the app running without the Workspace
+tables.
+
+### Only the member directory
+
+Skip the three Workspace tables. The app then runs as Apps plus the member
+directory: Workspace buttons and the Settings tab hide themselves. Drop
+the three Workspace `serverTables` entries. Keep `app_users:read` and
+`app_users:manage`: the People tab's apps dialog and the "also take them off
+their apps" box on Remove use them. Drop them only if the app should never
+touch app access, and then remove the Apps tab, the apps dialog and that box
+too (they would answer `viewer_scope_not_declared`).
 
 To make it the company's own: set `TITLE` and `COMPANY` at the top of
 `src/index.js`, and rename the tables if the company has a convention.
@@ -91,8 +121,8 @@ create table company_data.admin_person_workspace (
 create unique index admin_person_workspace_email on company_data.admin_person_workspace (email) where _deleted_at is null
 ```
 
-Until they exist, the app shows "Not set up yet" with what is missing.
-Ask the person for the first role families and locations, or let the admins
+Until they exist, the Apps and People tabs work and the Workspace parts stay
+hidden. Ask the person for the first role families and locations, or let the admins
 add them on the Settings tab.
 
 ## Go live (in this order)
@@ -134,10 +164,11 @@ Then filter pages and rows on it as in
 
 ## Limits
 
-- The Apps tab lists only apps set to **Only people added**. Apps open to
-  every signed-in member have no people list there.
-- Removing someone from the account, signing people out and usage stats are
-  not in the Topline API yet.
+- Apps open to every signed-in member have no people list; adding someone
+  switches the app to **Only people added** after the page asks.
+- Removing a member doesn't take them off app lists by itself (they could
+  still open those apps as a guest), so the remove dialog offers to do both.
+- Signing people out of their current sessions isn't in the Topline API yet.
 - Renaming or removing a role family or location updates people's Workspaces
   in a second statement. If that one fails, re-save the affected people.
 - Roles and permissions **inside** each app stay with that app (see

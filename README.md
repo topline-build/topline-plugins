@@ -13,17 +13,17 @@ Or in a session: `/plugin marketplace add topline-build/topline-plugins`, then i
 
 Node.js and npm are required. Start a new Claude Code session: your browser opens to sign in to Topline, and the Topline tools load after you choose Allow. On a computer with no browser, open the address the Topline server prints.
 
-Turn on auto-update for this marketplace in `/plugin` > Marketplaces to get new versions.
+The plugin keeps itself up to date: the Topline helper updates it in the background (or leaves it to Claude Code's own auto-update for this marketplace when that is on). To stop it, write `off` into `~/.topline/plugin-auto-update` (or set `TOPLINE_PLUGIN_AUTO_UPDATE=0` for Claude Code).
 
 ## Codex
 
 ```sh
 codex plugin marketplace add topline-build/topline-plugins
 codex plugin add topline@topline
-npx -y @topline-build/harness-mcp@0.9.45 login --url https://<your-account>.topline.build
+npx -y @topline-build/harness-mcp@0.9.49 login --url https://<your-account>.topline.build
 ```
 
-Codex doesn't ask for an address when it installs a plugin, so sign in once with the last command, using your Topline address from Developer Access. The plugin uses the address in `~/.topline/account` when that file exists (the Developer Access setup writes it), else the one Topline account this computer is signed in to. When it can't tell which account you mean, it stops and prints the command that picks one. Start a new Codex chat afterwards. The plugin runs the newest Topline helper by itself. Run `codex plugin marketplace upgrade` to get new skills. Don't also keep a hand-added `[mcp_servers.topline]` in `~/.codex/config.toml`: it replaces the plugin's server, and setting `enabled = false` on it switches the plugin's server off too. Delete it instead.
+Codex doesn't ask for an address when it installs a plugin, so sign in once with the last command, using your Topline address from Developer Access. The plugin uses the address in `~/.topline/account` when that file exists (the Developer Access setup writes it), else the one Topline account this computer is signed in to. When it can't tell which account you mean, it stops and prints the command that picks one. Start a new Codex chat afterwards. The plugin runs the newest Topline helper by itself, and the helper keeps the plugin up to date (`codex plugin marketplace upgrade topline` in the background; Codex asks you to review the Topline hooks again after each update). To stop it, write `off` into `~/.topline/plugin-auto-update` (Codex doesn't pass your environment variables to the helper). Don't also keep a hand-added `[mcp_servers.topline]` in `~/.codex/config.toml`: it replaces the plugin's server, and setting `enabled = false` on it switches the plugin's server off too. Delete it instead.
 
 ## Company memory check
 
