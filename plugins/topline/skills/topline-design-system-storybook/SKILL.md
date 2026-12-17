@@ -7,6 +7,10 @@ description: Use the company's published design system Storybook from Claude Cod
 
 Every Topline account has a design system Storybook: the components, tokens and brand guidance its artifact apps use. Read it through the `platform_storybook` tool on the Topline connection. Don't add a second MCP server, start a browser, or read component source first.
 
+## When to use it
+
+For an early layout in Topline chat, use the chat design action when offered. Skip catalog discovery for routine samples and revisions. When an exact company reference matters, consult it behind the scenes and describe the result in the person's terms. A request to use an existing style in one app never authorizes a shared change. For implementation, review or a requested component reference, follow the workflow below.
+
 ## Which Storybook this is
 
 - **The company's design system** (this skill): components such as `Breadcrumbs`, `DatePicker` and `Graphs` that artifact apps import from `src/design-system/`. `platform_storybook` reads it.
@@ -16,7 +20,7 @@ If you can't tell which one the task means, say which one you used.
 
 ## Workflow
 
-1. **List once at the start.** Call `platform_storybook` with `action: "list"`. Add `withStoryIds: true` only when you'll preview stories. Use only IDs it returns, and never guess an ID.
+1. **List once when needed.** Call `platform_storybook` with `action: "list"`. Add `withStoryIds: true` only when you'll preview stories. Use only IDs it returns, and never guess an ID.
 2. **Read docs in one call.** Call `action: "docs"` with every component you plan to use in `ids` (up to 10). Pass a single ID with `storyName` to read one story variant. Take props, variants and usage from these docs. If a component or prop isn't documented, say so instead of inventing it.
 3. **Build with the vendored components.** Import from `src/design-system/` in the artifact app. Don't restyle them or recreate them with generic markup. Treat the brand guidance in the docs as the visual reference.
 4. **Share previews.** Call `action: "preview"` with the story IDs that show what you used, and put the returned links in your reply. They open for anyone signed in to Topline. They aren't screenshots, so don't claim you saw the rendered result.

@@ -7,6 +7,10 @@ description: Design, implement, or critique operational dashboards, analytical c
 
 Build dashboards that help a specific person notice, decide, and act. Favor a quiet, dense, scannable application interface over a marketing page or a collection of decorative widgets.
 
+## Explore a layout in Topline chat
+
+For a new screen whose layout is still open, offer a quick example with fictional data when chat offers the design action. Use it directly for “show me what that might look like” and keep visual revisions on the same sample. Skip component discovery unless an exact reference matters. Save implementation and verification steps for a working app or review. Honor a direct build or edit request immediately.
+
 ## Start with the project
 
 1. Establish the deliverable: design proposal, working UI, or review. Read repository instructions and inspect the existing application when modifying it.

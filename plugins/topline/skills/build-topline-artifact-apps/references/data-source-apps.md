@@ -121,9 +121,10 @@ runs to the given hours.
 - A server part (Node or Python).
 - `"platformApis": ["sources:write"]` (plus `google_sheets:read` or `bigquery:read`
   to read Google data). Anyone who can set up data sources (every
-  Builder) grants it the first time they save or deploy the app; someone who
-  can't gets `platform_api_admin_required` and asks a Builder or admin to deploy
-  once. An app made from a Data Sources template already holds it.
+  Builder) grants it when they save or deploy the app; anyone else's save
+  succeeds and leaves a request a Builder or admin approves in place (see
+  server-runtime-recipes.md, "no key"). An app made from a Data Sources
+  template already holds it.
 - The vendor's keys as app secrets (`platform_request_build_secret`, or a magic
   link page that stores them). Never in code, logs, tables or the browser.
 - `refreshSchedules[]` entries with `"mode": "call_route"` for each job (see

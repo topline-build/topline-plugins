@@ -9,9 +9,9 @@ Build the smallest truthful application that fits the artifact contract. Start n
 
 First time using this skill — or unsure what a step produces? Read [Worked walkthrough](examples/worked-walkthrough/EXAMPLE.md): one small request ("summarize a visit note") taken through every section below in order, ending at the operator-controlled draft. It doubles as the minimal one-Bedrock-call reference for artifacts that do not need an agent loop.
 
-## Design first for a new comparison dashboard
+## Try a layout before building
 
-When someone is still deciding the layout for one count by group over two periods, offer an interactive sample or a working build. Honor a stated preference. Skip the question for clear implementation requests, defined reports and existing apps. Use [Design first](references/design-first.md) for chat preview tools, scope and the handoff to the working app. A request for a sample alone ends at the sample.
+When someone is exploring a new screen in Builder chat, offer a quick example with made-up data if the layout is open. Show it directly when they ask what it could look like. Follow [Design first](references/design-first.md) to continue each pin’s conversation, batch only explicitly grouped notes and revise the same sample until asked to implement. A personal sample and a shared company draft have separate audiences. Explain the scope in plain language. Discuss questions in chat and honor clear implementation requests and defined reports without adding a design step. Keep technical tool names out of the conversation unless requested.
 
 ## Match the effort to the request
 
@@ -20,7 +20,8 @@ In chat, check `apps` action `work` for an existing app. Choose the least expens
 | Intent | What to do | Time and compute |
 | --- | --- | --- |
 | Discuss, estimate, check status or reopen an existing result | Answer from current evidence. Link the matching draft when available. | No new coding task or build |
-| Explore an undecided comparison dashboard | Offer the interactive sample above. Label the data as examples. | Chat and a browser render, no coding sandbox |
+| Explore or revise a sample layout | Use the available chat design action. Explain that values are illustrative. Look up exact company components only as needed. | Chat and a browser render, no coding sandbox |
+| Explore checkbox or switch styling in an existing app | Show `apps` action `design` with appId and componentPreview immediately. Keep refinements there until asked to apply. Follow [Design first](references/design-first.md). | Local interactions, no coding or build |
 | Change copy, layout or small bits of logic | For an available private save, use `run_agent_task` start or delegate with `artifactId`, `quickEditVersionId` and a clear private-save brief. | Coding time, often seconds for small edits. No deployment or full review |
 | Check a calculation or behavior | Request the smallest useful check. Say what it covered. Use a running preview only when needed and available. | Tests and a running sandbox use additional compute |
 | Try the updated app or change data connections | Use `apps` action `prepare` with the saved revision for a requested draft of existing edits. Use a normal build for configuration. | Build, deployment, checks and review can take minutes |
