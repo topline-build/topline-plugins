@@ -144,6 +144,42 @@ Rules the API keeps whatever the app does:
   through an app (`member_in_other_account`); an admin does it on the People
   page.
 
+## When the app acts on its own (scheduled jobs)
+
+Some jobs run with nobody signed in, such as a sync that keeps the account's
+members in line with another system every few minutes. Don't ask anyone for
+an account key for this. Declare the account-wide scope the job needs in
+`platformApis`, and call the API from the scheduled route with the app's own
+token (`x-platform-api-token`, the same token the app already uses for its
+tables):
+
+| Scope | Lets the job |
+| --- | --- |
+| `account_members:read` / `account_members:manage` | list / add, change and remove plain members (`/api/v1/members`) |
+| `account_app_people:read` / `account_app_people:manage` | list / change who is on the account's apps (`/api/v1/app-people`) |
+
+- Saving never turns these on. Topline asks an account admin, who approves
+  in one click from Home, the chat card or App settings > Sharing > Topline
+  access. Support can approve during a support visit. Build and publish as
+  usual; nobody has to know about this step while building.
+- They work only from the **live** app's scheduled job (a `refreshSchedules`
+  `call_route`), while that run is going. A page, a draft or a finished run
+  gets `403 platform_api_schedule_only` or `platform_api_schedule_ended`.
+  Pages act as the signed-in person with the viewer token instead.
+- The approval covers the version that was live when it was given. When a
+  new version goes live, the job gets `403
+  app_access_version_approval_required` and the admins are asked again.
+- Until an admin approves, calls get `403 platform_api_not_granted` with
+  `error.details.appSettingsPath`. Have the job record the failure and stop;
+  it works on the next run after the approval, with no redeploy.
+- The app never makes, changes or removes an admin
+  (`admin_grant_needs_person`, `admin_removal_needs_person`), and is
+  recorded as `app:<id>` in the audit log.
+- `/api/v1/app-people` lists members with no apps only when the app also
+  holds `account_members:*`. If the app declares it but it isn't approved
+  yet, the list call is refused (`app_access_members_not_held`) instead of
+  coming back short, so a sync never removes people by mistake.
+
 ## Testing
 
 - Keep the rules in a function that takes `api` and `sql`, and test it with

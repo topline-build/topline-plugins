@@ -447,10 +447,15 @@ Declare `"platformApis": ["pestroutes:connect"]` in the manifest (needs a
 server part). Server code then gets `x-platform-api-token` (a token that lasts as long as the longest route can run
 for this deployment) and `x-platform-api-origin` on every request it serves.
 There is no key to request, bind, store or rotate: don't call
-`platform_request_build_secret` for it. An account admin grants the scope the
-first time they save or deploy the app; a builder who isn't an admin gets
-`platform_api_admin_required` and should ask an admin to deploy once. Drafts
-get the token and make real calls.
+`platform_request_build_secret` for it. An account admin's save or deploy
+grants the scope. Anyone else's save still succeeds and leaves a request: the
+tool result carries `appAccess` (pending scopes and words to pass on), admins
+are alerted, and one of them approves it in the chat card, Home or App settings
+> Sharing > Topline access. Don't ask for a key, switch scopes or redeploy to
+retry: approval takes effect on the next call with no redeploy. Until then the
+call is `403 platform_api_not_granted` with `error.details.state` and
+`error.details.appSettingsPath`; show that it's waiting rather than failing
+silently. Drafts get the token and make real calls.
 
 ```js
 async function toplineApi(req, path, init = {}) {

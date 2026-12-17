@@ -6,7 +6,9 @@ visual principles, voice, layout preferences, and intended component usage in
 that Storybook. Use the published version when designing an artifact with a
 visual surface.
 
-## Inspect before designing
+For early layout exploration in chat, follow [Design first](design-first.md). Look up an exact reference only if it matters to the request. Leave shared drafts untouched.
+
+## Inspect before implementing a working UI
 
 1. Use the task-provided Storybook MCP. Call `list-all-documentation`, then open
    the brand guidance and the closest relevant component or page stories with

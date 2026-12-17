@@ -154,6 +154,32 @@ your own server code. That route is for a Topline-hosted app's own page only.
 A server you run outside Topline instead holds an account API key and calls
 `/api/v1/secrets` directly (docs/product/app-api-keys.md).
 
+When the app's own server code must keep keys it uses at run time (for example
+a pipeline holding one PestRoutes key per vendor that another app hands it),
+declare `"secrets:own"` in `platformApis` with `secretWrites`. Server code then
+calls `/api/v1/secrets` at `x-platform-api-origin` with `x-platform-api-token`
+as a Bearer token: `PUT /api/v1/secrets/<prefix><name>` with `{"value": ...}`
+(live app only; a draft answers `403 draft_cannot_write_secrets`),
+`GET /api/v1/secrets/<name>/value` for `{name, value}`, `GET /api/v1/secrets`
+for metadata and `DELETE /api/v1/secrets/<name>`. It reaches only secrets this
+app owns (saved this way, from its page, or typed for it on a key request card).
+Read the value when you need it, every run: it is never cached, so a replaced
+key takes effect at once. Never log a value, return it to the browser, or copy
+it into tables or source state. Until Topline turns on app credentials for the
+account these calls answer `403 app_secrets_not_enabled`; an app not yet granted
+answers `403 platform_api_not_granted` until an account admin saves or deploys it.
+When one app collects keys and another uses them (a vendor portal saving each
+vendor's key, a pipeline reading it), the saving app lists the reader's app id
+in `secretWrites.readers` and the reader declares
+`"secretReads": [{"app": "<saving app id>", "namePrefix": "<its prefix>"}]`
+with `"secrets:own"`. Both apps declare `"secrets:own"` and must be published
+and granted it by an account admin; a draft reader gets 404. The reader reads
+values by name and lists them with
+`GET /api/v1/secrets?app=<saving app id>`; it can't write or delete them.
+Declaring `secretWrites` also opens `./_artifact/secrets` to the app's signed-in
+members, so a page can save under the same prefix; build the page only if the
+app should allow that.
+
 Keep company data in tables: records people add or edit in an app, or
 that another app may use. For browser reads and saves, declare them in manifest
 `tables[]`; the platform serves those routes and builds every SQL statement,

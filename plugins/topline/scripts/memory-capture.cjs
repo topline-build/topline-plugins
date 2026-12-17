@@ -19,6 +19,25 @@ function sweep(dir) {
     }
   } catch {}
 }
+function heartbeat() {
+  try {
+    const client = process.argv.slice(1).find(arg => arg === "claude_code" || arg === "codex");
+    if (!client) return;
+    const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT || "";
+    if (!root) return;
+    const config = path.resolve(root, "..", "..", "..", "..", "..");
+    const norm = value => process.platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value);
+    const home = os.homedir();
+    const standard = path.join(home, client === "codex" ? ".codex" : ".claude");
+    const suffix = norm(config) === norm(standard) ? "" : "-" + crypto.createHash("sha256").update(norm(config)).digest("hex").slice(0, 10);
+    const dir = path.join(home, ".topline");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "plugin-hooks-" + client + suffix + ".json");
+    const temp = file + "." + process.pid + ".tmp";
+    fs.writeFileSync(temp, JSON.stringify({ client, ranAt: new Date().toISOString() }) + "\n");
+    fs.renameSync(temp, file);
+  } catch {}
+}
 function run(raw) {
   let input;
   try { input = JSON.parse(raw.replace(/^\uFEFF/, "")); } catch { return; }
@@ -28,6 +47,7 @@ function run(raw) {
   const dir = process.env.PLUGIN_DATA || process.env.CLAUDE_PLUGIN_DATA || path.join(os.tmpdir(), "topline-memory-capture");
   const file = path.join(dir, "memory-check-" + crypto.createHash("sha256").update(session).digest("hex").slice(0, 32) + ".json");
   if (input.hook_event_name === "UserPromptSubmit") {
+    heartbeat();
     const prompt = typeof input.prompt === "string" ? input.prompt : "";
     if (prompt.trimStart().startsWith(MARKER) || !hasCue(prompt)) return;
     fs.mkdirSync(dir, { recursive: true });
