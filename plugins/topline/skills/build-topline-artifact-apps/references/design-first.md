@@ -14,6 +14,16 @@ Use `checkboxes` or `switches`, fictional options, and `simple`, `rows` or `card
 
 **Save privately** or a direct request to implement is a new turn. Check `apps work` on the selected app. Use its current quickEditVersionId or message the existing private task if it can save without preparing. Describe the target and approved layout, spacing and accent. Preserve actual labels, data, actions and unrelated changes. If the control is ambiguous, clarify first. If saving privately is unavailable or the session prepares every edit, ask before switching to a draft. Report a save only when confirmed. Update the draft only on request.
 
+## Carry a choice into an existing app
+
+Keep labels tied to a specific round. Describe each option beside its image or identify its position within a combined image. Distinguish an app version from a mockup number. If someone only likes an option, acknowledge that choice and stay in discussion.
+
+For an authorized private change, use the current card action or an explicit chat selection. When a person refers back to an image or decision, use `threads` read or search in the originating chat first. Follow the returned reference guidance. For a single combined image include the label and precise region in the edit. Carry forward compatible requirements and state which earlier choice is replaced. Never substitute a more recent image, put the reference into inputAssetIds or ask for a download. Use `apps work` for the exact app, then `run_agent_task` start for a private save or message for its existing private task. Keep an explicit selection intact on retries.
+
+If the round is ambiguous or the reference is in a different chat, ask one focused question. In a private web chat the person can use **Add → Reference from chat**, browse older or archived chats, or paste a chat link. They review the exact item and describe what to change before sending. Search authorized threads on demand, starting with the project and expanding to all chats when needed. A match in another chat is a lead. Wait for the person's selection before handing it off. Never use a background run or an automatic answer to make the selection. No choice, no change. If access expires, ask for a current selection on the same private task.
+
+For a status question use `apps work` and `agent_tasks status`. Explain what was saved, what passed checks and what is live separately. Do not start work to answer a question.
+
 ## Recognize the request
 
 - “I'm thinking about a tracker for our inspections. I'm not sure what the team needs to see first.” Offer one concrete option in their language. “Want to try a layout with a few made-up inspections? We can move things around quickly before connecting your data.” Wait for their answer. A yes here authorizes only the sample.
