@@ -451,7 +451,7 @@ There is no key to request, bind, store or rotate: don't call
 grants the scope. Anyone else's save still succeeds and leaves a request: the
 tool result carries `appAccess` (pending scopes and words to pass on), admins
 are alerted, and one of them approves it in the chat card, Home or App settings
-> Sharing > Topline access. Don't ask for a key, switch scopes or redeploy to
+> Sharing > App permissions. Don't ask for a key, switch scopes or redeploy to
 retry: approval takes effect on the next call with no redeploy. Until then the
 call is `403 platform_api_not_granted` with `error.details.state` and
 `error.details.appSettingsPath`; show that it's waiting rather than failing

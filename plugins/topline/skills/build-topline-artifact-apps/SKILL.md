@@ -27,6 +27,8 @@ In chat, check `apps` action `work` for an existing app. Choose the least expens
 | Try the updated app or change data connections | Use `apps` action `prepare` with the saved revision for a requested draft of existing edits. Use a normal build for configuration. | Build, deployment, checks and review can take minutes |
 | Publish | Confirm the reviewed version still matches the draft and require explicit approval. | No new build merely to inspect a version |
 
+For “I like A” or “use version 2”, follow [Design first](references/design-first.md) to carry the selected option from chat. A preference alone stays in discussion. Only start coding on an authorized change.
+
 Reuse an active task with `run_agent_task` action `message`. During preparation, changes queue for later. Never interrupt or repeat the build. For a pause, open the task's chat. On failure, check the last confirmed save, explain what remains and offer one recovery step. Never retry a failed preparation automatically or silently replace a private save with a build. If a private batch cannot include a configuration change, explain that before changing scope. The running app stays unchanged by private edits. Report what the team can see in plain language.
 
 ## Classify the request before coding

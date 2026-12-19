@@ -156,11 +156,11 @@ tables):
 | Scope | Lets the job |
 | --- | --- |
 | `account_members:read` / `account_members:manage` | list / add, change and remove plain members (`/api/v1/members`) |
-| `account_app_people:read` / `account_app_people:manage` | list / change who is on the account's apps (`/api/v1/app-people`) |
+| `account_app_people:read` / `account_app_people:manage` | list / change who is on the account's apps (`/api/v1/app-people`), and list the apps themselves with their access (`GET /api/v1/apps`) |
 
 - Saving never turns these on. Topline asks an account admin, who approves
-  in one click from Home, the chat card or App settings > Sharing > Topline
-  access. Support can approve during a support visit. Build and publish as
+  in one click from Home, the chat card or App settings > Sharing > App
+  permissions. Support can approve during a support visit. Build and publish as
   usual; nobody has to know about this step while building.
 - They work only from the **live** app's scheduled job (a `refreshSchedules`
   `call_route`), while that run is going. A page, a draft or a finished run
