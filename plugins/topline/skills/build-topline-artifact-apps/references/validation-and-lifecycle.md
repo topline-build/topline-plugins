@@ -13,7 +13,7 @@ tool. If an expected tool is absent, stop with its exact name and the blocker.
 | --- | --- | --- |
 | 1. Find or start | `platform_capability_status`, `platform_list_artifact_apps`, then `platform_start_build_session` (save `sessionId`, `artifactVersionId`, `sourceHash`); `platform_checkout_artifact_app` for an existing app | Read operator instructions and the approved data/tool surface |
 | 2. Source | `platform_init_artifact_app` (optionally with a `starter`) for a new app, or edit the checkout | Copy a template from `scripts/artifacts/templates/` |
-| 3. Local checks | `npm test` in the app dir, then `platform_inspect_artifact_app`; fix every `problems` entry and keep its bundle SHA-256 | `node scripts/artifacts/validate-local --dir <appDir>` from the repository root |
+| 3. Local checks | `npm test` in the app dir, `platform_start_local_preview` when listed (use the app in a browser with made-up data), then `platform_inspect_artifact_app`; fix every `problems` entry and keep its bundle SHA-256 | `node scripts/artifacts/validate-local --dir <appDir>` from the repository root |
 | 4. Save and deploy the draft | `platform_deploy_artifact_app` with `sessionId`, `artifactVersionId`, `inspectedSourceHash` and `expectedBundleSha256`; then `platform_wait_artifact_deploy` or `platform_deploy_operation` | `commit_artifact`, then `topline-agent-source-sync` and `sync_artifact_app_source` with the printed archive, then `deploy_artifact_app_draft`; poll `artifact_app_deployment_status` until it settles |
 | 5. Data (precomputed or cached datasets) | `platform_refresh_artifact_data` | `refresh_artifact_data`, then again with its `refreshTaskName` until the warm settles |
 | 6. Smoke and checks | `platform_run_acceptance_checks` (and `platform_run_artifact_smoke` when asked); `platform_read_artifact_logs` for failures | `run_artifact_app_smoke`; `artifact_app_logs` for failures |
@@ -84,6 +84,7 @@ and a 1 vCPU / 2 GB build with up to 60 minutes.
 | Gate | What it proves | It does not prove |
 | --- | --- | --- |
 | Local validation/test | Package and manifest are locally coherent. | Deployment, source availability, viewer access, or data correctness. |
+| Local preview | Pages, server code and table saves behave with made-up data. | Real data, saved keys, access rules on the account, or that the draft deploys. |
 | Draft deployment | The committed version reached a draft runtime. | The UI works or data is valid. |
 | Smoke | The draft's critical route/UI behavior is reachable. | User acceptance, required-check satisfaction, or live publication. |
 | Data validation | Bounded source queries and visible metrics match the intended data contract. | Operator approval. |
@@ -131,7 +132,7 @@ against the list it had loaded and then wrote the whole list back.
   depended on it: previews, counts, row results and enabled buttons. A stale
   tab once refused a duplicate import correctly but still showed the row as
   "Will import" with Commit enabled and the old saved count.
-- Test it: open the page in two tabs, save conflicting entries in each, and
+- Test it, in the local preview first when you have it: open the page in two tabs, save conflicting entries in each, and
   confirm the second save is refused, its screen updates to show why, and the
   first survives a reload.
 
