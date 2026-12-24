@@ -158,17 +158,18 @@ tables):
 | `account_members:read` / `account_members:manage` | list / add, change and remove plain members (`/api/v1/members`) |
 | `account_app_people:read` / `account_app_people:manage` | list / change who is on the account's apps (`/api/v1/app-people`), and list the apps themselves with their access (`GET /api/v1/apps`) |
 
-- Saving never turns these on. Topline asks an account admin, who approves
-  in one click from Home, the chat card or App settings > Sharing > App
-  permissions. Support can approve during a support visit. Build and publish as
+- Saving never turns these on. When the version goes live, Topline asks an
+  account admin, who approves in one click on the app, from Home, the chat
+  card or App settings > Sharing > App permissions. Support can approve during a support visit. Build and publish as
   usual; nobody has to know about this step while building.
 - They work only from the **live** app's scheduled job (a `refreshSchedules`
   `call_route`), while that run is going. A page, a draft or a finished run
   gets `403 platform_api_schedule_only` or `platform_api_schedule_ended`.
   Pages act as the signed-in person with the viewer token instead.
 - The approval covers the version that was live when it was given. When a
-  new version goes live, the job gets `403
-  app_access_version_approval_required` and the admins are asked again.
+  new version goes live, the admins are asked again, and the job gets `403
+  app_access_version_approval_required` until they approve. Rolling back to
+  the version approved last restores its approval.
 - Until an admin approves, calls get `403 platform_api_not_granted` with
   `error.details.appSettingsPath`. Have the job record the failure and stop;
   it works on the next run after the approval, with no redeploy.
