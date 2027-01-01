@@ -145,7 +145,9 @@ through files for one, and never read or echo a value.
    binding and its request state.
 
 A pasted key is saved for this app only: no other app can bind it, and it keeps
-working if the person who pasted it leaves. See the
+working if the person who pasted it leaves. When another app needs the same key,
+request it for that app: someone who builds both apps picks the saved key on
+the card, and the new app gets its own copy. See the
 `notify-via-slack-or-email` example for alerts built on this.
 
 To save credentials from a form, declare `secretWrites` and `PUT` to

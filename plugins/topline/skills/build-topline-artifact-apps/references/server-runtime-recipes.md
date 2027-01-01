@@ -515,3 +515,76 @@ fastapi>=0.115,<1
 mangum>=0.19,<1
 boto3>=1.40,<2
 ```
+
+## Text customers
+
+Topline has its own texting service, so an app never needs an SMS provider, a
+number or a key. Declare `"texts:send"` in `platformApis`; add
+`"texts:permissions"` only if the app records who agreed to texts or takes
+people off the do not contact list. An account
+admin approves each one on the app, and no save does it for them. Until then
+calls answer `403 platform_api_not_granted`; `409 texting_not_added` means
+Topline hasn't turned texting on for the company.
+
+Call it from server code only. Every field is in
+`https://messaging.topline.build/openapi.json`; an app calls the same paths at
+`/api/v1/texting/…` instead of `/api/v1/…`, and leaves `app` out of the types it
+sends, because Topline fills it in.
+
+```js
+async function texting(req, method, path, body, key) {
+  const response = await fetch(new URL("/api/v1/texting/" + path, req.headers["x-platform-api-origin"]), {
+    method,
+    headers: {
+      authorization: `Bearer ${req.headers["x-platform-api-token"]}`,
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(key ? { "idempotency-key": key } : {})
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const answer = await response.json();
+  if (!response.ok) throw Object.assign(new Error(answer.error.message), { code: answer.error.code, details: answer.error.details });
+  return answer;
+}
+```
+
+- **A draft only simulates.** Its texts reach nobody and its lists and
+  conversations are apart from the live app's. `POST test/replies` with `from`
+  and `body` plays a person texting back. The live app texts real people.
+- **One text:** `POST messages` with `to`, `body`, `purpose` (`service` for work
+  already booked, `reply` within 7 days of their text, `offer` for anything that
+  promotes) and `sentBy: { type: "app" | "ai" | "person", name }`. Send an
+  `Idempotency-Key` that names the thing, such as `reminder-<visit id>`, and
+  repeat a failed call with the same one.
+- **A campaign:** `POST campaigns` (`name`, `body`, `nameFallback` for
+  `{firstName}`), then `PUT campaigns/<id>/people` with up to 1,000 people a
+  call, then `GET campaigns/<id>`. Show the person `example`, `counts`,
+  `skippedFor`, `estimate` and `problems`, and let them press Send. That calls
+  `POST campaigns/<id>/start` with the `version` they saw and `startedBy`, their
+  name. Poll `GET campaigns/<id>` for results and `waitingFor`; `POST
+  campaigns/<id>/stop` with `stoppedBy` ends it. Never start one by itself, on a
+  schedule or from an AI's decision, unless the person asked for exactly that.
+- **Who may be texted.** Offers and campaigns only reach people with a recorded
+  agreement. `POST permissions` records it, with the real `source`, the `wording`
+  they agreed to and when. Being a customer, or having a phone number on file,
+  isn't an agreement. Never fill these in for people: ask the person for the list
+  and the wording. Opt-outs are the service's: someone who texts STOP is skipped
+  everywhere, and only their own START undoes it.
+- **Do not contact.** The service checks the company's list on every text, so an
+  app never keeps its own. `GET do-not-contact` reads it; `POST do-not-contact`
+  with `by` (the person's name) and `entries` of `phone`, `stops` (`offers` or
+  `texts`) and `reason` adds people; `POST do-not-contact/check` with `phones`
+  asks before a call or email from another system, and `callsToo` means no calls.
+  `POST do-not-contact/<phone>/remove` with `by` and `reason`, and `…/settle`
+  with `by` and `stops` (`offers`, `texts` or `nothing`) for an entry that is
+  `undecided`, need `"texts:permissions"` and a person pressing the button.
+- **Apps share the company's texts.** An app that may send sees every
+  conversation and campaign, also those of other apps, and can stop them. List
+  your own with `campaigns?app=<this app's id>` and leave the others alone.
+- **Phone numbers in an address** are digits only: `contacts/+18015550123`.
+- **Check who is asking.** Read `x-platform-viewer-email` and the app's own roles
+  before sending, starting or stopping, and before showing conversations. Never
+  send from a public route: a visitor could text your customers at the company's
+  cost.
+- **What's new:** poll `GET events?after=<cursor>` from a `call_route` schedule
+  and save the cursor in a table.
